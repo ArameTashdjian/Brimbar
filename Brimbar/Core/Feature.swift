@@ -30,7 +30,7 @@ enum Feature: String, CaseIterable, Identifiable {
         case .archiveBrowsing: "Archive browsing"
         case .appVolume: "App volume"
         case .appOutput: "App output device"
-        case .scrollDirection: "Scroll direction"
+        case .scrollDirection: "Mouse scroll direction"
         case .keepAwake: "Keep awake"
         }
     }
@@ -56,7 +56,7 @@ enum Feature: String, CaseIterable, Identifiable {
     /// True once the feature ships.
     var isBuilt: Bool {
         switch self {
-        case .notch, .clipboardHistory, .plainTextPaste, .subzeroDimming, .scrollDirection, .keepAwake,
+        case .notch, .clipboardHistory, .plainTextPaste, .monitorBrightness, .subzeroDimming, .scrollDirection, .keepAwake,
              .windowSnapping, .cutPasteFiles, .newFileInFinder, .archiveBrowsing: true
         default: false
         }

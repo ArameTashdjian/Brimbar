@@ -84,6 +84,8 @@ private struct FeatureDetail: View {
             shortcutHint(.clipboardHistory)
         case .plainTextPaste:
             shortcutHint(.plainTextPaste)
+        case .monitorBrightness:
+            MonitorSliders(monitors: state.monitors)
         case .subzeroDimming:
             @Bindable var dimmer = state.dimmer
             VStack(alignment: .leading, spacing: 6) {
@@ -170,5 +172,47 @@ private struct FeatureDetail: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+    }
+}
+
+/// One slider per external monitor, dark on the left like macOS.
+private struct MonitorSliders: View {
+    let monitors: MonitorBrightness
+
+    var body: some View {
+        if monitors.screens.isEmpty {
+            Text("No external screens")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(monitors.screens) { screen in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            Text(screen.name).font(.caption)
+                            // Only worth a mention when the monitor itself can't change brightness.
+                            if screen.method == .software {
+                                Text("Dims only")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 4)
+                                .background(.quaternary, in: Capsule())
+                                .help("This screen doesn't take brightness commands, so Brimbar dims the picture instead.")
+                            }
+                        }
+                        HStack(spacing: 8) {
+                            Image(systemName: "sun.min").font(.caption)
+                            Slider(value: Binding(
+                                get: { screen.level },
+                                set: { monitors.set($0, for: screen.id) }
+                            ), in: 0...1)
+                                .controlSize(.small)
+                            Image(systemName: "sun.max").font(.caption)
+                        }
+                        .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
     }
 }

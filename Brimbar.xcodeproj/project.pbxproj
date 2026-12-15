@@ -107,6 +107,7 @@
 				B1A0000000000000000000A3 /* Frameworks */,
 				B1A0000000000000000000A9 /* Resources */,
 				B1A0000000000000000000BB /* Embed Foundation Extensions */,
+				B1A0000000000000000000C2 /* Build Now Playing Helper */,
 			);
 			buildRules = (
 			);
@@ -201,6 +202,31 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		B1A0000000000000000000C2 /* Build Now Playing Helper */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Helpers/NowPlayingHelper.m",
+				"$(SRCROOT)/Helpers/now-playing.pl",
+			);
+			name = "Build Now Playing Helper";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/NowPlayingHelper.dylib",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/now-playing.pl",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nOUT=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nmkdir -p \"$OUT\"\n# Built for both chips; loaded by macOS's own perl at run time.\nxcrun clang -dynamiclib -fobjc-arc -framework Foundation -arch arm64 -arch x86_64 -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET -O2 -o \"$OUT/NowPlayingHelper.dylib\" \"$SRCROOT/Helpers/NowPlayingHelper.m\"\ncp \"$SRCROOT/Helpers/now-playing.pl\" \"$OUT/now-playing.pl\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		B1A0000000000000000000A8 /* Sources */ = {

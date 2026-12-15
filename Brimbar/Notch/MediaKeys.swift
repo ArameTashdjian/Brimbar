@@ -56,11 +56,11 @@ enum SystemVolume {
 }
 
 /// Built-in display brightness, through macOS's private DisplayServices framework.
-enum SystemBrightness {
+nonisolated enum SystemBrightness {
     private typealias Get = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
     private typealias Set = @convention(c) (CGDirectDisplayID, Float) -> Int32
 
-    private static let handle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY)
+    nonisolated(unsafe) private static let handle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY)
     private static let getter = handle.flatMap { dlsym($0, "DisplayServicesGetBrightness") }.map { unsafeBitCast($0, to: Get.self) }
     private static let setter = handle.flatMap { dlsym($0, "DisplayServicesSetBrightness") }.map { unsafeBitCast($0, to: Set.self) }
 
@@ -76,14 +76,19 @@ enum SystemBrightness {
         return ids.prefix(Int(count)).first { CGDisplayIsBuiltin($0) != 0 } ?? CGMainDisplayID()
     }
 
-    static var brightness: Float? {
+    static var brightness: Float? { brightness(of: display) }
+
+    static func setBrightness(_ value: Float) { setBrightness(value, for: display) }
+
+    /// Works for the built-in screen and Apple's own monitors (Studio Display, Pro Display XDR).
+    static func brightness(of id: CGDirectDisplayID) -> Float? {
         guard let getter else { return nil }
-        var value: Float = 0
-        return getter(display, &value) == 0 ? value : nil
+        var value: Float = -1
+        return getter(id, &value) == 0 && value >= 0 ? value : nil
     }
 
-    static func setBrightness(_ value: Float) {
-        _ = setter?(display, min(max(value, 0), 1))
+    static func setBrightness(_ value: Float, for id: CGDirectDisplayID) {
+        _ = setter?(id, min(max(value, 0), 1))
     }
 }
 
@@ -148,6 +153,13 @@ final class MediaKeys {
             return true
 
         case .brightnessUp, .brightnessDown:
+            // Pointer on an external monitor: change that one.
+            if state.features.isOn(.monitorBrightness), let screen = state.monitors.screenUnderPointer {
+                let delta = Double(key == .brightnessUp ? step : -step)
+                guard let level = state.monitors.step(screen.id, by: delta) else { return false }
+                state.notch.showHUD(.brightness(Float(level), dim: 0))
+                return true
+            }
             guard let current = SystemBrightness.brightness else { return false }
             let dimmer = state.dimmer
             let subzero = state.features.isOn(.subzeroDimming)

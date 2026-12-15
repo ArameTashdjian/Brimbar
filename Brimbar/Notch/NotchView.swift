@@ -316,6 +316,26 @@ struct Artwork: View {
     }
 }
 
+/// The playing app's icon, tucked into the corner of the artwork.
+private struct AppBadge: View {
+    let bundleID: String
+
+    static func name(of bundleID: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return bundleID }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+    }
+
+    var body: some View {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                .resizable()
+                .frame(width: 26, height: 26)
+                .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+                .offset(x: 6, y: 6)
+        }
+    }
+}
+
 private struct NowPlayingCard: View {
     let nowPlaying: NowPlaying
 
@@ -323,7 +343,9 @@ private struct NowPlayingCard: View {
         if let track = nowPlaying.track {
             HStack(alignment: .top, spacing: 12) {
                 Artwork(image: nowPlaying.artwork, size: 86, corner: 12)
-                    .onTapGesture { open(track.player) }
+                    .overlay(alignment: .bottomTrailing) { AppBadge(bundleID: track.app) }
+                    .onTapGesture { open(track.app) }
+                    .help("Open \(AppBadge.name(of: track.app))")
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     Text(track.artist).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
@@ -350,8 +372,8 @@ private struct NowPlayingCard: View {
         }
     }
 
-    private func open(_ player: MusicPlayer) {
-        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: player.rawValue).first {
+    private func open(_ bundleID: String) {
+        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first {
             app.activate()
         }
     }

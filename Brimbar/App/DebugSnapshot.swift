@@ -10,7 +10,7 @@ enum DebugSnapshot {
     static var isRequested: Bool {
         let args = ProcessInfo.processInfo.arguments
         return args.contains("--snapshot") || args.contains("--selftest") || args.contains("--archivetest")
-            || args.contains("--notchtest") || args.contains("--axcheck") || args.contains("--keytest")
+            || args.contains("--notchtest") || args.contains("--axcheck") || args.contains("--keytest") || args.contains("--nowplaying") || args.contains("--monitortest")
     }
 
     static func runIfRequested() {
@@ -25,6 +25,10 @@ enum DebugSnapshot {
             NSApp.terminate(nil)
         } else if let i = args.firstIndex(of: "--keytest"), i + 1 < args.count {
             Task { await keyTest(URL(fileURLWithPath: args[i + 1])) }
+        } else if let i = args.firstIndex(of: "--nowplaying"), i + 1 < args.count {
+            Task { await nowPlayingTest(URL(fileURLWithPath: args[i + 1])) }
+        } else if let i = args.firstIndex(of: "--monitortest"), i + 1 < args.count {
+            Task { await monitorTest(URL(fileURLWithPath: args[i + 1])) }
         } else if args.contains("--selftest") {
             Task { await selfTest() }
         } else if let i = args.firstIndex(of: "--archivetest"), i + 1 < args.count {
@@ -161,6 +165,130 @@ enum DebugSnapshot {
         NSApp.terminate(nil)
     }
 
+    // MARK: Monitors
+
+    private static func monitorTest(_ folder: URL) async {
+        func hex(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02X", $0) }.joined(separator: " ") }
+
+        // DDC/CI messages. Set brightness to 50, and ask for brightness.
+        let set50 = DDC.packet([0x10, 0x00, 0x32])
+        check("DDC set-brightness message", set50 == [0x84, 0x03, 0x10, 0x00, 0x32, 0x9A], hex(set50))
+        let get = DDC.packet([0x10])
+        check("DDC get-brightness message", get == [0x82, 0x01, 0x10, 0xFD], hex(get))
+        var reply: [UInt8] = [0x6E, 0x88, 0x02, 0x00, 0x10, 0x00, 0x00, 0x64, 0x00, 0x32]
+        reply.append(reply.reduce(0x50, ^))
+        check("DDC reply checksum accepted", DDC.checksumOK(reply))
+        var bad = reply; bad[9] = 0x33
+        check("DDC corrupted reply rejected", !DDC.checksumOK(bad))
+
+        // Matching: the registry path wins over look-alike monitors.
+        let screen = DDC.ScreenInfo(location: "IOService:/a/b/dispext0", vendor: 0x10AC, product: 0xA0C4, name: "DELL U2720Q", serial: 42)
+        var twin = DDC.Candidate(location: "IOService:/a/b/dispext1", edidUUID: "10ACC4A0-0000", productName: "DELL U2720Q", serial: 42, order: 1)
+        var right = twin; right.location = "IOService:/a/b/dispext0"; right.order = 2
+        check("match prefers same port", DDC.score(screen, right) > DDC.score(screen, twin),
+              "\(DDC.score(screen, right)) vs \(DDC.score(screen, twin))")
+        twin.location = ""
+        check("match reads vendor and product from EDID", DDC.score(screen, twin) == 4, "score \(DDC.score(screen, twin))")
+
+        // This Mac's real hardware.
+        let candidates = DDC.candidates()
+        let externals = NSScreen.screens.compactMap(\.displayID).filter { CGDisplayIsBuiltin($0) == 0 }
+        check("registry scan runs", true, "\(candidates.count) external DDC services, \(externals.count) external screens")
+
+        // Apple method, using the built-in screen as a stand-in.
+        let builtin = SystemBrightness.display
+        let probe = MonitorBrightness.probe([(builtin, "Built-in")])
+        check("Apple screens use macOS brightness", probe.first?.method == .native,
+              "level \(probe.first?.level.map { String(format: "%.2f", $0) } ?? "nil")")
+
+        // Software method: dim one screen, stack with Subzero dimming, restore.
+        let dimmer = Dimmer()
+        let savedAmount = dimmer.amount
+        let before = Gamma.read(builtin)
+        dimmer.amount = 0
+        dimmer.setLevel(0.97, for: builtin)
+        let one = Gamma.read(builtin)
+        check("software dims one screen", before != nil && one != nil && before!.scaled(by: 0.97).isClose(to: one!))
+        dimmer.start(); dimmer.amount = 0.03
+        let both = Gamma.read(builtin)
+        check("stacks with Subzero dimming", before != nil && both != nil && before!.scaled(by: 0.97 * 0.97).isClose(to: both!))
+        dimmer.amount = 0; dimmer.stop()
+        dimmer.setLevel(1, for: builtin)
+        let after = Gamma.read(builtin)
+        check("software dimming fully undone", before != nil && after != nil && before!.isClose(to: after!))
+        dimmer.amount = savedAmount
+
+        // Key steps snap to sixteenths and stop at the ends.
+        let monitors = MonitorBrightness()
+        monitors.preview([.init(id: 999_001, name: "Test", method: .software, level: 0.5)])
+        let up = monitors.step(999_001, by: 1.0 / 16)
+        monitors.preview([.init(id: 999_001, name: "Test", method: .software, level: 0.03)])
+        let down = monitors.step(999_001, by: -1.0 / 16)
+        monitors.preview([.init(id: 999_001, name: "Test", method: .software, level: 1)])
+        let top = monitors.step(999_001, by: 1.0 / 16)
+        check("key steps", up == 0.5625 && down == 0 && top == 1, "\(up ?? -1), \(down ?? -1), \(top ?? -1)")
+
+        // Picture of the menu with two monitors.
+        let state = AppState.shared
+        state.monitors.preview([
+            .init(id: 999_002, name: "DELL U2720Q", method: .ddc, level: 0.7),
+            .init(id: 999_003, name: "LG TV", method: .software, level: 0.35),
+        ])
+        let wasOn = state.features.isOn(.monitorBrightness)
+        let saved = state.features.onChange
+        state.features.onChange = { _, _ in }
+        state.features.set(.monitorBrightness, on: true)
+        await capture(MenuView().environment(state).frame(width: 320), to: folder.appending(path: "menu-monitors.png"))
+        state.features.set(.monitorBrightness, on: wasOn)
+        state.features.onChange = saved
+        print("DONE"); fflush(stdout)
+        NSApp.terminate(nil)
+    }
+
+    // MARK: Now playing
+
+    /// Reads whatever is really playing through the system helper, then draws the notch with it.
+    /// Never sends play/pause.
+    private static func nowPlayingTest(_ folder: URL) async {
+        let state = AppState.shared
+        let np = state.nowPlaying
+        np.start()
+        check("helper started", np.usesHelper)
+        for _ in 0..<30 where np.track == nil || np.artwork == nil {
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        if let t = np.track {
+            check("sees what is playing", !t.title.isEmpty, "\(t.app): \(t.title) — \(t.artist), playing=\(t.isPlaying)")
+            check("has artwork", np.artwork != nil, np.artwork.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none")
+            let p1 = t.currentPosition()
+            check("position known", p1 > 0 && (t.duration == 0 || p1 <= t.duration),
+                  String(format: "%.0fs of %.0fs", p1, t.duration))
+        } else {
+            check("sees what is playing", false, "nothing reported")
+        }
+
+        let model = NotchModel()
+        if let screen = NotchController.notchScreen() {
+            model.notchSize = NotchController.notchRect(on: screen).rect.size
+        }
+        let window = NSWindow(contentViewController: NSHostingController(rootView:
+            NotchView(model: model).environment(state).frame(width: 760, height: 260).background(Color(white: 0.55))))
+        window.isReleasedWhenClosed = false
+        window.makeKeyAndOrderFront(nil)
+        model.isOpen = true
+        try? await Task.sleep(for: .milliseconds(900))
+        save(window.contentView, to: folder.appending(path: "np-open.png"))
+        model.isOpen = false
+        try? await Task.sleep(for: .milliseconds(900))
+        save(window.contentView, to: folder.appending(path: "np-live.png"))
+        window.orderOut(nil)
+
+        np.stop()
+        try? await Task.sleep(for: .milliseconds(500))
+        print("DONE"); fflush(stdout)
+        NSApp.terminate(nil)
+    }
+
     // MARK: Notch
 
     private static func notchTest(_ folder: URL) async {
@@ -202,7 +330,7 @@ enum DebugSnapshot {
 
         // Track timing.
         let start = Date.now.addingTimeInterval(-10)
-        let track = Track(player: .spotify, title: "Midnight City", artist: "M83", album: "Hurry Up, We're Dreaming",
+        let track = Track(app: "com.spotify.client", title: "Midnight City", artist: "M83", album: "Hurry Up, We're Dreaming",
                           duration: 243, position: 61, isPlaying: true, artworkURL: nil, readAt: start)
         check("progress moves while playing", abs(track.currentPosition() - 71) < 0.5)
         var paused = track; paused.isPlaying = false

@@ -14,6 +14,7 @@ final class AppState {
     let scroll = ScrollDirection()
     let dragSnapper = DragSnapper()
 
+    let monitors = MonitorBrightness()
     let notchSettings = NotchSettings()
     let nowPlaying = NowPlaying()
     let shelf = FileShelf()
@@ -36,6 +37,7 @@ final class AppState {
         }
         shortcuts.registerAll()
 
+        monitors.dimmer = dimmer
         notchSettings.onChange = { [weak self] in self?.applyNotch() }
         battery.onPlugChange = { [weak self] battery in
             guard let self, self.notchSettings.battery, let level = battery.level else { return }
@@ -97,6 +99,9 @@ final class AppState {
             QuickLookExtension.setEnabled(on)
         case .notch:
             applyNotch()
+        case .monitorBrightness:
+            on ? monitors.start() : monitors.stop()
+            applyNotch() // F1/F2 on external screens.
         case .cutPasteFiles:
             if !on {
                 cutPaste.stop()
@@ -113,6 +118,7 @@ final class AppState {
 
     private var wantsMediaKeys: Bool {
         (features.isOn(.notch) && notchSettings.mediaKeys) || features.isOn(.subzeroDimming)
+            || features.isOn(.monitorBrightness)
     }
 
     /// Starts each part of the notch that's switched on and stops the rest.
@@ -122,7 +128,8 @@ final class AppState {
         let subzero = features.isOn(.subzeroDimming)
         let parts = notchSettings
         notch.opensOnHover = on
-        on || subzero ? notch.start() : notch.stop()
+        // The notch's popup also shows brightness changes for dimming and monitors.
+        on || subzero || features.isOn(.monitorBrightness) ? notch.start() : notch.stop()
         on && parts.nowPlaying ? nowPlaying.start() : nowPlaying.stop()
         on && parts.calendar ? calendar.start() : calendar.stop()
         on && parts.battery ? battery.start() : battery.stop()
