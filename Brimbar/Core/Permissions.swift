@@ -3,31 +3,39 @@ import ApplicationServices
 
 enum Permission: CaseIterable, Identifiable {
     case accessibility
+    case finderAutomation
 
     var id: Self { self }
 
     var name: String {
         switch self {
         case .accessibility: "Accessibility"
+        case .finderAutomation: "Finder control"
         }
     }
 
     var symbol: String {
         switch self {
         case .accessibility: "accessibility"
+        case .finderAutomation: "folder"
         }
     }
 
     /// Short note on which features need it.
     var usedBy: String {
         switch self {
-        case .accessibility: "Window snapping, cut and paste, paste as plain text, scroll direction"
+        case .accessibility: "Window snapping, cut and paste, plain text paste, scroll direction"
+        case .finderAutomation: "New file in Finder"
         }
     }
 
     var isGranted: Bool {
         switch self {
-        case .accessibility: AXIsProcessTrusted()
+        case .accessibility:
+            return AXIsProcessTrusted()
+        case .finderAutomation:
+            guard let target = NSAppleEventDescriptor(bundleIdentifier: "com.apple.finder").aeDesc else { return false }
+            return AEDeterminePermissionToAutomateTarget(target, typeWildCard, typeWildCard, false) == noErr
         }
     }
 
@@ -39,12 +47,22 @@ enum Permission: CaseIterable, Identifiable {
             if !AXIsProcessTrustedWithOptions(options) {
                 openSettings()
             }
+        case .finderAutomation:
+            // Asking waits for the user's answer, so do it off the main thread.
+            Task.detached {
+                guard let target = NSAppleEventDescriptor(bundleIdentifier: "com.apple.finder").aeDesc else { return }
+                let status = AEDeterminePermissionToAutomateTarget(target, typeWildCard, typeWildCard, true)
+                if status != noErr {
+                    await MainActor.run { Permission.finderAutomation.openSettings() }
+                }
+            }
         }
     }
 
     func openSettings() {
         let anchor = switch self {
         case .accessibility: "Privacy_Accessibility"
+        case .finderAutomation: "Privacy_Automation"
         }
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") {
             NSWorkspace.shared.open(url)

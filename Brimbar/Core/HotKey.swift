@@ -109,6 +109,10 @@ private nonisolated func hotKeyCallback(_: EventHandlerCallRef?, event: EventRef
 enum ShortcutAction: String, CaseIterable, Identifiable {
     case clipboardHistory
     case plainTextPaste
+    case snapLeftHalf, snapRightHalf, snapTopHalf, snapBottomHalf
+    case snapTopLeft, snapTopRight, snapBottomLeft, snapBottomRight
+    case snapMaximize, snapCenter
+    case newFileInFinder
     case openSettings
 
     var id: String { rawValue }
@@ -117,15 +121,67 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         switch self {
         case .clipboardHistory: "Clipboard history"
         case .plainTextPaste: "Paste as plain text"
+        case .snapLeftHalf: "Left half"
+        case .snapRightHalf: "Right half"
+        case .snapTopHalf: "Top half"
+        case .snapBottomHalf: "Bottom half"
+        case .snapTopLeft: "Top left"
+        case .snapTopRight: "Top right"
+        case .snapBottomLeft: "Bottom left"
+        case .snapBottomRight: "Bottom right"
+        case .snapMaximize: "Fill screen"
+        case .snapCenter: "Center"
+        case .newFileInFinder: "New file in Finder"
         case .openSettings: "Open settings"
         }
     }
 
+    /// The feature that must be on for this shortcut to be active.
+    var feature: Feature? {
+        switch self {
+        case .clipboardHistory: .clipboardHistory
+        case .plainTextPaste: .plainTextPaste
+        case .newFileInFinder: .newFileInFinder
+        case .openSettings: nil
+        default: .windowSnapping
+        }
+    }
+
+    var snapPosition: SnapPosition? {
+        switch self {
+        case .snapLeftHalf: .leftHalf
+        case .snapRightHalf: .rightHalf
+        case .snapTopHalf: .topHalf
+        case .snapBottomHalf: .bottomHalf
+        case .snapTopLeft: .topLeft
+        case .snapTopRight: .topRight
+        case .snapBottomLeft: .bottomLeft
+        case .snapBottomRight: .bottomRight
+        case .snapMaximize: .maximize
+        case .snapCenter: .center
+        default: nil
+        }
+    }
+
     var defaultShortcut: Shortcut? {
-        let v = UInt32(kVK_ANSI_V)
+        let ctrlOpt = UInt32(controlKey | optionKey)
+        func make(_ key: Int, _ mods: UInt32, _ text: String) -> Shortcut {
+            Shortcut(keyCode: UInt32(key), modifiers: mods, display: text)
+        }
         return switch self {
-        case .clipboardHistory: Shortcut(keyCode: v, modifiers: UInt32(controlKey | cmdKey), display: "⌃⌘V")
-        case .plainTextPaste: Shortcut(keyCode: v, modifiers: UInt32(controlKey | optionKey | cmdKey), display: "⌃⌥⌘V")
+        case .clipboardHistory: make(kVK_ANSI_V, UInt32(controlKey | cmdKey), "⌃⌘V")
+        case .plainTextPaste: make(kVK_ANSI_V, UInt32(controlKey | optionKey | cmdKey), "⌃⌥⌘V")
+        case .snapLeftHalf: make(kVK_LeftArrow, ctrlOpt, "⌃⌥←")
+        case .snapRightHalf: make(kVK_RightArrow, ctrlOpt, "⌃⌥→")
+        case .snapTopHalf: make(kVK_UpArrow, ctrlOpt, "⌃⌥↑")
+        case .snapBottomHalf: make(kVK_DownArrow, ctrlOpt, "⌃⌥↓")
+        case .snapTopLeft: make(kVK_ANSI_U, ctrlOpt, "⌃⌥U")
+        case .snapTopRight: make(kVK_ANSI_I, ctrlOpt, "⌃⌥I")
+        case .snapBottomLeft: make(kVK_ANSI_J, ctrlOpt, "⌃⌥J")
+        case .snapBottomRight: make(kVK_ANSI_K, ctrlOpt, "⌃⌥K")
+        case .snapMaximize: make(kVK_Return, ctrlOpt, "⌃⌥↩")
+        case .snapCenter: make(kVK_ANSI_C, ctrlOpt, "⌃⌥C")
+        case .newFileInFinder: make(kVK_ANSI_N, ctrlOpt, "⌃⌥N")
         case .openSettings: nil
         }
     }
@@ -135,6 +191,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
 final class ShortcutStore {
     private(set) var shortcuts: [ShortcutAction: Shortcut] = [:]
     @ObservationIgnored var onAction: (ShortcutAction) -> Void = { _ in }
+    /// Only shortcuts whose feature is on are claimed, so they don't block other apps.
+    @ObservationIgnored var isActive: (ShortcutAction) -> Bool = { _ in true }
     @ObservationIgnored private var ids: [ShortcutAction: UInt32] = [:]
 
     init() {
@@ -161,7 +219,7 @@ final class ShortcutStore {
 
     private func register(_ action: ShortcutAction) {
         if let id = ids.removeValue(forKey: action) { HotKeyCenter.shared.unregister(id) }
-        guard let shortcut = shortcuts[action] else { return }
+        guard let shortcut = shortcuts[action], isActive(action) else { return }
         ids[action] = HotKeyCenter.shared.register(shortcut) { [weak self] in
             self?.onAction(action)
         }

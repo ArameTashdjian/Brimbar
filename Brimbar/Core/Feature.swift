@@ -53,14 +53,15 @@ enum Feature: String, CaseIterable, Identifiable {
     /// True once the feature ships.
     var isBuilt: Bool {
         switch self {
-        case .clipboardHistory, .plainTextPaste, .subzeroDimming, .scrollDirection, .keepAwake: true
+        case .clipboardHistory, .plainTextPaste, .subzeroDimming, .scrollDirection, .keepAwake,
+             .windowSnapping, .cutPasteFiles, .newFileInFinder: true
         default: false
         }
     }
 
     var needsAccessibility: Bool {
         switch self {
-        case .plainTextPaste, .scrollDirection, .windowSnapping, .cutPasteFiles: true
+        case .plainTextPaste, .scrollDirection, .windowSnapping, .cutPasteFiles, .newFileInFinder: true
         default: false
         }
     }

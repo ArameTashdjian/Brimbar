@@ -132,7 +132,96 @@ enum DebugSnapshot {
         check("scroll tap matches Accessibility permission", started == trusted, "trusted=\(trusted) started=\(started)")
         scroll.stop()
 
+        await phase3Tests(trusted: trusted)
         NSApp.terminate(nil)
+    }
+
+    private static func phase3Tests(trusted: Bool) async {
+        // Snap layouts inside a 1000x800 area.
+        let area = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let size = CGSize(width: 400, height: 300)
+        let expected: [(SnapPosition, CGRect)] = [
+            (.leftHalf, CGRect(x: 0, y: 0, width: 500, height: 800)),
+            (.rightHalf, CGRect(x: 500, y: 0, width: 500, height: 800)),
+            (.topHalf, CGRect(x: 0, y: 400, width: 1000, height: 400)),
+            (.bottomHalf, CGRect(x: 0, y: 0, width: 1000, height: 400)),
+            (.topLeft, CGRect(x: 0, y: 400, width: 500, height: 400)),
+            (.bottomRight, CGRect(x: 500, y: 0, width: 500, height: 400)),
+            (.maximize, area),
+            (.center, CGRect(x: 300, y: 250, width: 400, height: 300)),
+        ]
+        let wrong = expected.filter { $0.0.frame(in: area, currentSize: size) != $0.1 }
+        check("snap layouts", wrong.isEmpty, wrong.map { "\($0.0)" }.joined(separator: ", "))
+
+        // Drag zones on a 1440x900 screen.
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let zones: [(CGPoint, SnapPosition?)] = [
+            (CGPoint(x: 0, y: 450), .leftHalf), (CGPoint(x: 1439, y: 450), .rightHalf),
+            (CGPoint(x: 700, y: 899), .maximize), (CGPoint(x: 0, y: 880), .topLeft),
+            (CGPoint(x: 1439, y: 10), .bottomRight), (CGPoint(x: 700, y: 450), nil),
+        ]
+        let badZones = zones.filter { SnapPosition.dragTarget(at: $0.0, screenFrame: screen) != $0.1 }
+        check("drag-to-edge zones", badZones.isEmpty, "\(badZones.map(\.0))")
+
+        let r = CGRect(x: 100, y: 200, width: 300, height: 400)
+        check("screen coordinate round trip", WindowMover.fromAX(WindowMover.toAX(r)) == r)
+
+        // Shortcuts are only claimed while their feature is on.
+        let store = ShortcutStore()
+        let probe = ShortcutAction.clipboardHistory.defaultShortcut!
+        store.isActive = { _ in false }
+        store.registerAll()
+        let freeWhenOff = HotKeyCenter.shared.register(probe) {}
+        freeWhenOff.map(HotKeyCenter.shared.unregister)
+        store.isActive = { _ in true }
+        store.registerAll()
+        let freeWhenOn = HotKeyCenter.shared.register(probe) {}
+        freeWhenOn.map(HotKeyCenter.shared.unregister)
+        store.isActive = { _ in false }
+        store.registerAll()
+        check("shortcut free while feature is off", freeWhenOff != nil)
+        check("shortcut claimed while feature is on", freeWhenOn == nil)
+
+        // Cut and paste decisions.
+        let pasteboard = NSPasteboard.general
+        let original = (pasteboard.pasteboardItems ?? []).map { item in
+            let copy = NSPasteboardItem()
+            item.types.forEach { if let d = item.data(forType: $0) { copy.setData(d, forType: $0) } }
+            return copy
+        }
+        let finder = "com.apple.finder"
+        let x = 7, v = 9 // kVK_ANSI_X, kVK_ANSI_V
+        check("⌘X in Finder becomes copy", CutState.decide(keyCode: x, frontmostBundleID: finder, isEditingText: false) == .copyInstead)
+        try? await Task.sleep(for: .milliseconds(450))
+        check("⌘V after cut becomes move", CutState.decide(keyCode: v, frontmostBundleID: finder, isEditingText: false) == .moveInstead)
+        check("second ⌘V is a normal paste", CutState.decide(keyCode: v, frontmostBundleID: finder, isEditingText: false) == .pass)
+
+        _ = CutState.decide(keyCode: x, frontmostBundleID: finder, isEditingText: false)
+        try? await Task.sleep(for: .milliseconds(450))
+        pasteboard.clearContents()
+        pasteboard.setString("copied something else", forType: .string)
+        check("no move if clipboard changed since cut", CutState.decide(keyCode: v, frontmostBundleID: finder, isEditingText: false) == .pass)
+        pasteboard.clearContents()
+        pasteboard.writeObjects(original)
+
+        check("⌘X outside Finder untouched", CutState.decide(keyCode: x, frontmostBundleID: "com.apple.Safari", isEditingText: false) == .pass)
+        check("⌘X while renaming untouched", CutState.decide(keyCode: x, frontmostBundleID: finder, isEditingText: true) == .pass)
+        CutState.clear()
+
+        // New file naming.
+        let dir = FileManager.default.temporaryDirectory.appending(path: "brimbar-test-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let first = NewFileInFinder.uniqueURL(in: dir, name: "Untitled", ext: "txt")
+        FileManager.default.createFile(atPath: first.path, contents: Data())
+        let second = NewFileInFinder.uniqueURL(in: dir, name: "Untitled", ext: "txt")
+        check("new file names", first.lastPathComponent == "Untitled.txt" && second.lastPathComponent == "Untitled 2.txt",
+              "\(first.lastPathComponent), \(second.lastPathComponent)")
+        try? FileManager.default.removeItem(at: dir)
+
+        let cut = FinderCutPaste()
+        let tapStarted = cut.start()
+        check("cut/paste tap matches Accessibility permission", tapStarted == trusted)
+        cut.stop()
     }
 }
 #endif

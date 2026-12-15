@@ -101,6 +101,31 @@ private struct FeatureDetail: View {
             }
             .toggleStyle(.checkbox)
             .font(.callout)
+        case .windowSnapping:
+            @Bindable var drag = state.dragSnapper
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle("Drag to screen edges", isOn: $drag.isEnabled)
+                    .toggleStyle(.checkbox)
+                    .font(.callout)
+                HStack(spacing: 4) {
+                    shortcutHint(.snapLeftHalf)
+                    shortcutHint(.snapRightHalf)
+                    shortcutHint(.snapMaximize)
+                }
+            }
+        case .cutPasteFiles:
+            HStack(spacing: 4) {
+                keycap("⌘X")
+                Image(systemName: "arrow.right").font(.caption2)
+                keycap("⌘V")
+            }
+            .foregroundStyle(.secondary)
+        case .newFileInFinder:
+            HStack(spacing: 6) {
+                shortcutHint(.newFileInFinder)
+                Button("New file") { NewFileInFinder.run() }
+                    .controlSize(.small)
+            }
         default:
             EmptyView()
         }
@@ -110,13 +135,17 @@ private struct FeatureDetail: View {
         Button {
             SettingsWindow.shared.show(tab: .general)
         } label: {
-            Text(state.shortcuts.shortcuts[action]?.display ?? "Set shortcut")
-                .font(.callout.monospaced())
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+            keycap(state.shortcuts.shortcuts[action]?.display ?? "Set shortcut")
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
+    }
+
+    private func keycap(_ text: String) -> some View {
+        Text(text)
+            .font(.callout.monospaced())
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
     }
 }

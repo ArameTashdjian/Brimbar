@@ -42,7 +42,7 @@ struct SettingsView: View {
                 PermissionsView()
             }
         }
-        .frame(width: 480, height: 340)
+        .frame(width: 480, height: 520)
     }
 }
 
@@ -57,17 +57,27 @@ private struct GeneralSettings: View {
                     set: { state.launchAtLogin.set($0) }
                 ))
             }
-            Section("Shortcuts") {
-                ForEach(ShortcutAction.allCases) { action in
-                    LabeledContent(action.name) {
-                        ShortcutRecorder(
-                            shortcut: state.shortcuts.shortcuts[action],
-                            onChange: { state.shortcuts.set($0, for: action) }
-                        )
+            ForEach(groups, id: \.title) { group in
+                Section(group.title) {
+                    ForEach(group.actions) { action in
+                        LabeledContent(action.name) {
+                            ShortcutRecorder(
+                                shortcut: state.shortcuts.shortcuts[action],
+                                onChange: { state.shortcuts.set($0, for: action) }
+                            )
+                        }
                     }
                 }
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// Shortcuts grouped by feature, hiding features not built yet.
+    private var groups: [(title: String, actions: [ShortcutAction])] {
+        let visible = ShortcutAction.allCases.filter { $0.feature?.isBuilt ?? true }
+        let windows = visible.filter { $0.feature == .windowSnapping }
+        let other = visible.filter { $0.feature != .windowSnapping }
+        return [("Shortcuts", other), ("Window snapping", windows)].filter { !$0.actions.isEmpty }
     }
 }
