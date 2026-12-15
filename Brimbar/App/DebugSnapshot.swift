@@ -61,11 +61,25 @@ enum DebugSnapshot {
         let before = state.features.enabled
         state.features.onChange = { _, _ in }
         Feature.allCases.filter(\.isBuilt).forEach { state.features.set($0, on: true) }
+        state.monitors.preview([.init(id: 999_002, name: "Studio Monitor", method: .ddc, level: 0.7)])
+        state.appAudio.preview(apps: [
+            .init(id: "com.apple.Safari", name: "Safari", pid: 0, processes: [1], isPlaying: true),
+            .init(id: "com.apple.Music", name: "Music", pid: 0, processes: [2], isPlaying: true),
+        ], devices: [
+            AudioDevice(id: 1, uid: "a", name: "MacBook Speakers", transport: kAudioDeviceTransportTypeBuiltIn),
+            AudioDevice(id: 2, uid: "b", name: "Headphones", transport: kAudioDeviceTransportTypeBluetooth),
+        ], routes: [
+            "com.apple.Safari": .init(volume: 0.45),
+            "com.apple.Music": .init(volume: 0.8, deviceUID: "b"),
+        ])
+        let keys = state.mediaKeysActive
+        state.previewMediaKeys(true)
         await capture(MenuView().environment(state), to: folder.appending(path: "menu.png"))
+        state.previewMediaKeys(keys)
         Feature.allCases.forEach { state.features.set($0, on: before.contains($0)) }
 
         let history = ClipboardHistory()
-        ["Meeting moved to 3pm", "https://github.com/ArameTashdjian/Brimbar", "brew install --cask brimbar",
+        ["Meeting moved to 3pm", "https://github.com/ArameTashdjian/Brimbar", "git push origin main",
          "Thanks, sounds good!"].reversed().forEach(history.record)
         await capture(ClipboardListView(history: history, onPick: { _ in }, onClose: {}),
                       to: folder.appending(path: "clipboard.png"))

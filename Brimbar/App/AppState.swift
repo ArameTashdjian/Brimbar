@@ -25,6 +25,10 @@ final class AppState {
     @ObservationIgnored private let mediaKeys = MediaKeys()
     /// False when the notch wants the volume keys but macOS refused (no Accessibility).
     private(set) var mediaKeysActive = false
+
+    #if DEBUG
+    func previewMediaKeys(_ on: Bool) { mediaKeysActive = on }
+    #endif
     @ObservationIgnored private let keepAwake = KeepAwake()
     @ObservationIgnored private let cutPaste = FinderCutPaste()
 
