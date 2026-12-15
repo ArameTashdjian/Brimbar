@@ -1,0 +1,122 @@
+import SwiftUI
+
+struct MenuView: View {
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 2) {
+                ForEach(Feature.allCases) { feature in
+                    FeatureRow(feature: feature)
+                }
+            }
+            .padding(8)
+
+            Divider()
+
+            HStack {
+                Button {
+                    SettingsWindow.shared.show()
+                } label: {
+                    Label("Settings", systemImage: "gearshape")
+                }
+                Spacer()
+                Button {
+                    NSApp.terminate(nil)
+                } label: {
+                    Label("Quit", systemImage: "power")
+                }
+            }
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+        }
+        .frame(width: 280)
+    }
+}
+
+private struct FeatureRow: View {
+    @Environment(AppState.self) private var state
+    let feature: Feature
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            header
+            if feature.isBuilt && state.features.isOn(feature) {
+                FeatureDetail(feature: feature)
+                    .padding(.leading, 30)
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(systemName: feature.symbol)
+                .frame(width: 20)
+                .foregroundStyle(feature.isBuilt ? .primary : .tertiary)
+            Text(feature.name)
+                .foregroundStyle(feature.isBuilt ? .primary : .secondary)
+            Spacer()
+            if feature.isBuilt {
+                Toggle("", isOn: state.features.binding(feature))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
+            } else {
+                Text("Soon")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+    }
+}
+
+/// Extra controls shown under a feature while it's on.
+private struct FeatureDetail: View {
+    @Environment(AppState.self) private var state
+    let feature: Feature
+
+    var body: some View {
+        switch feature {
+        case .clipboardHistory:
+            shortcutHint(.clipboardHistory)
+        case .plainTextPaste:
+            shortcutHint(.plainTextPaste)
+        case .subzeroDimming:
+            @Bindable var dimmer = state.dimmer
+            HStack(spacing: 8) {
+                Image(systemName: "sun.min").font(.caption)
+                Slider(value: $dimmer.amount, in: 0...Dimmer.maxAmount)
+                    .controlSize(.small)
+                Image(systemName: "moon.fill").font(.caption)
+            }
+            .foregroundStyle(.secondary)
+        case .scrollDirection:
+            @Bindable var scroll = state.scroll
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle("Reverse mouse", isOn: $scroll.reverseMouse)
+                Toggle("Reverse trackpad", isOn: $scroll.reverseTrackpad)
+            }
+            .toggleStyle(.checkbox)
+            .font(.callout)
+        default:
+            EmptyView()
+        }
+    }
+
+    private func shortcutHint(_ action: ShortcutAction) -> some View {
+        Button {
+            SettingsWindow.shared.show(tab: .general)
+        } label: {
+            Text(state.shortcuts.shortcuts[action]?.display ?? "Set shortcut")
+                .font(.callout.monospaced())
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+    }
+}
