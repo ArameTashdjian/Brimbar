@@ -15,6 +15,11 @@ struct BrimbarApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Finder "Open With → Brimbar" or dropping an archive on the app.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        urls.forEach(ArchiveBrowser.shared.open)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
         if DebugSnapshot.isRequested {

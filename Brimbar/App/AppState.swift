@@ -1,4 +1,5 @@
 import Foundation
+import ApplicationServices
 
 @Observable
 final class AppState {
@@ -12,6 +13,16 @@ final class AppState {
     let dimmer = Dimmer()
     let scroll = ScrollDirection()
     let dragSnapper = DragSnapper()
+
+    let notchSettings = NotchSettings()
+    let nowPlaying = NowPlaying()
+    let shelf = FileShelf()
+    let calendar = TodayCalendar()
+    let battery = Battery()
+    @ObservationIgnored let notch = NotchController()
+    @ObservationIgnored private let mediaKeys = MediaKeys()
+    /// False when the notch wants the volume keys but macOS refused (no Accessibility).
+    private(set) var mediaKeysActive = false
     @ObservationIgnored private let keepAwake = KeepAwake()
     @ObservationIgnored private let cutPaste = FinderCutPaste()
 
@@ -25,7 +36,19 @@ final class AppState {
         }
         shortcuts.registerAll()
 
+        notchSettings.onChange = { [weak self] in self?.applyNotch() }
+        battery.onPlugChange = { [weak self] battery in
+            guard let self, self.notchSettings.battery, let level = battery.level else { return }
+            self.notch.showHUD(.charging(level, plugged: battery.isPluggedIn))
+        }
         features.onChange = { [weak self] feature, on in self?.apply(feature, on: on) }
+        // Start the brightness and volume key catcher as soon as Accessibility is allowed.
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.mediaKeysActive, self.wantsMediaKeys, AXIsProcessTrusted() else { return }
+                self.applyNotch()
+            }
+        }
         for feature in features.enabled {
             apply(feature, on: true)
         }
@@ -59,6 +82,7 @@ final class AppState {
             on ? clipboard.start() : clipboard.stop()
         case .subzeroDimming:
             on ? dimmer.start() : dimmer.stop()
+            applyNotch() // F1/F2 past zero and its popup.
         case .keepAwake:
             on ? keepAwake.start() : keepAwake.stop()
         case .windowSnapping:
@@ -69,6 +93,10 @@ final class AppState {
             } else if !scroll.start() {
                 features.set(.scrollDirection, on: false) // No permission yet.
             }
+        case .archiveBrowsing:
+            QuickLookExtension.setEnabled(on)
+        case .notch:
+            applyNotch()
         case .cutPasteFiles:
             if !on {
                 cutPaste.stop()
@@ -81,5 +109,28 @@ final class AppState {
 
         // Claim or free this feature's shortcuts.
         shortcuts.registerAll()
+    }
+
+    private var wantsMediaKeys: Bool {
+        (features.isOn(.notch) && notchSettings.mediaKeys) || features.isOn(.subzeroDimming)
+    }
+
+    /// Starts each part of the notch that's switched on and stops the rest.
+    /// Subzero dimming uses the notch popup and the key catcher too, even with the notch off.
+    func applyNotch() {
+        let on = features.isOn(.notch)
+        let subzero = features.isOn(.subzeroDimming)
+        let parts = notchSettings
+        notch.opensOnHover = on
+        on || subzero ? notch.start() : notch.stop()
+        on && parts.nowPlaying ? nowPlaying.start() : nowPlaying.stop()
+        on && parts.calendar ? calendar.start() : calendar.stop()
+        on && parts.battery ? battery.start() : battery.stop()
+        if wantsMediaKeys {
+            mediaKeysActive = mediaKeys.start()
+        } else {
+            mediaKeys.stop()
+            mediaKeysActive = false
+        }
     }
 }

@@ -5,11 +5,22 @@ struct PermissionsView: View {
         // Re-check every second so the status flips as soon as you allow it.
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             Form {
-                ForEach(Permission.allCases) { permission in
-                    PermissionRow(permission: permission)
+                Section {
+                    ForEach(Permission.allCases) { permission in
+                        PermissionRow(permission: permission)
+                    }
                 }
             }
             .formStyle(.grouped)
+        }
+    }
+}
+
+extension Permission {
+    var tint: Color {
+        switch self {
+        case .accessibility: .blue
+        case .finderAutomation: .cyan
         }
     }
 }
@@ -19,24 +30,26 @@ private struct PermissionRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: permission.symbol)
-                .font(.title2)
-                .frame(width: 28)
+            IconTile(symbol: permission.symbol, tint: permission.tint, size: 32)
             VStack(alignment: .leading, spacing: 2) {
                 Text(permission.name)
+                    .font(.body.weight(.medium))
                 Text(permission.usedBy)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer()
+            Spacer(minLength: 12)
             if permission.isGranted {
-                Image(systemName: "checkmark.circle.fill")
+                Label("Allowed", systemImage: "checkmark.circle.fill")
+                    .font(.callout.weight(.medium))
                     .foregroundStyle(.green)
-                    .font(.title3)
             } else {
                 Button("Allow") { permission.request() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.regular)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
     }
 }

@@ -86,13 +86,30 @@ private struct FeatureDetail: View {
             shortcutHint(.plainTextPaste)
         case .subzeroDimming:
             @Bindable var dimmer = state.dimmer
-            HStack(spacing: 8) {
-                Image(systemName: "sun.min").font(.caption)
-                Slider(value: $dimmer.amount, in: 0...Dimmer.maxAmount)
+            VStack(alignment: .leading, spacing: 6) {
+                // Dark on the left, bright on the right, like macOS's brightness slider.
+                HStack(spacing: 8) {
+                    Image(systemName: "moon.fill").font(.caption)
+                    Slider(value: Binding(
+                        get: { Dimmer.maxAmount - dimmer.amount },
+                        set: { dimmer.amount = Dimmer.maxAmount - $0 }
+                    ), in: 0...Dimmer.maxAmount)
+                        .controlSize(.small)
+                    Image(systemName: "sun.max").font(.caption)
+                }
+                .foregroundStyle(.secondary)
+                if state.mediaKeysActive {
+                    Text("F1 at lowest brightness dims more. F2 undoes it.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Button("Allow Accessibility to use F1 and F2") {
+                        Permission.accessibility.request()
+                    }
                     .controlSize(.small)
-                Image(systemName: "moon.fill").font(.caption)
+                }
             }
-            .foregroundStyle(.secondary)
         case .scrollDirection:
             @Bindable var scroll = state.scroll
             VStack(alignment: .leading, spacing: 4) {
@@ -126,6 +143,12 @@ private struct FeatureDetail: View {
                 Button("New file") { NewFileInFinder.run() }
                     .controlSize(.small)
             }
+        case .archiveBrowsing:
+            Button("Open archive…") { ArchiveBrowser.shared.chooseAndOpen() }
+                .controlSize(.small)
+        case .notch:
+            Button("Notch settings…") { SettingsWindow.shared.show(tab: .notch) }
+                .controlSize(.small)
         default:
             EmptyView()
         }
@@ -133,7 +156,7 @@ private struct FeatureDetail: View {
 
     private func shortcutHint(_ action: ShortcutAction) -> some View {
         Button {
-            SettingsWindow.shared.show(tab: .general)
+            SettingsWindow.shared.show(tab: .shortcuts)
         } label: {
             keycap(state.shortcuts.shortcuts[action]?.display ?? "Set shortcut")
         }

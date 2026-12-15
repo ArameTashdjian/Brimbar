@@ -1,6 +1,7 @@
 import SwiftUI
 
 enum Feature: String, CaseIterable, Identifiable {
+    case notch
     case clipboardHistory
     case plainTextPaste
     case subzeroDimming
@@ -18,6 +19,7 @@ enum Feature: String, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
+        case .notch: "Notch"
         case .clipboardHistory: "Clipboard history"
         case .plainTextPaste: "Paste as plain text"
         case .subzeroDimming: "Subzero dimming"
@@ -35,6 +37,7 @@ enum Feature: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .notch: "rectangle.topthird.inset.filled"
         case .clipboardHistory: "doc.on.clipboard"
         case .plainTextPaste: "textformat"
         case .subzeroDimming: "sun.min"
@@ -53,15 +56,15 @@ enum Feature: String, CaseIterable, Identifiable {
     /// True once the feature ships.
     var isBuilt: Bool {
         switch self {
-        case .clipboardHistory, .plainTextPaste, .subzeroDimming, .scrollDirection, .keepAwake,
-             .windowSnapping, .cutPasteFiles, .newFileInFinder: true
+        case .notch, .clipboardHistory, .plainTextPaste, .subzeroDimming, .scrollDirection, .keepAwake,
+             .windowSnapping, .cutPasteFiles, .newFileInFinder, .archiveBrowsing: true
         default: false
         }
     }
 
     var needsAccessibility: Bool {
         switch self {
-        case .plainTextPaste, .scrollDirection, .windowSnapping, .cutPasteFiles, .newFileInFinder: true
+        case .plainTextPaste, .scrollDirection, .windowSnapping, .cutPasteFiles, .newFileInFinder, .subzeroDimming: true
         default: false
         }
     }

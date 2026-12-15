@@ -4,19 +4,32 @@ import SwiftUI
 
 /// Debug only.
 /// `Brimbar --snapshot <folder>` saves PNGs of the main screens, then quits.
-/// `Brimbar --selftest` checks phase 2 features, prints PASS/FAIL lines, then quits.
+/// `Brimbar --selftest` checks features, prints PASS/FAIL lines, then quits.
+/// `Brimbar --archivetest <folder>` checks archive reading on test files in that folder.
 enum DebugSnapshot {
     static var isRequested: Bool {
         let args = ProcessInfo.processInfo.arguments
-        return args.contains("--snapshot") || args.contains("--selftest")
+        return args.contains("--snapshot") || args.contains("--selftest") || args.contains("--archivetest")
+            || args.contains("--notchtest") || args.contains("--axcheck") || args.contains("--keytest")
     }
 
     static func runIfRequested() {
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
             Task { await snapshot(to: URL(fileURLWithPath: args[i + 1])) }
+        } else if let i = args.firstIndex(of: "--notchtest"), i + 1 < args.count {
+            Task { await notchTest(URL(fileURLWithPath: args[i + 1])) }
+        } else if let i = args.firstIndex(of: "--axcheck"), i + 1 < args.count {
+            // Launch with `open --args` so macOS checks Brimbar itself, not the terminal.
+            try? "trusted=\(AXIsProcessTrusted())".write(toFile: args[i + 1], atomically: true, encoding: .utf8)
+            NSApp.terminate(nil)
+        } else if let i = args.firstIndex(of: "--keytest"), i + 1 < args.count {
+            Task { await keyTest(URL(fileURLWithPath: args[i + 1])) }
         } else if args.contains("--selftest") {
             Task { await selfTest() }
+        } else if let i = args.firstIndex(of: "--archivetest"), i + 1 < args.count {
+            archiveTest(URL(fileURLWithPath: args[i + 1]))
+            NSApp.terminate(nil)
         }
     }
 
@@ -25,13 +38,17 @@ enum DebugSnapshot {
     private static func snapshot(to folder: URL) async {
         let state = AppState.shared
 
-        for (tab, name) in [(SettingsTab.general, "settings-general"), (.permissions, "settings-permissions")] {
+        for tab in SettingsTab.allCases {
             SettingsWindow.shared.show(tab: tab)
-            try? await Task.sleep(for: .milliseconds(800))
-            if let window = NSApp.windows.first(where: { $0.title == "Brimbar" }) {
-                save(window.contentView?.superview, to: folder.appending(path: "\(name).png"))
-            }
+            try? await Task.sleep(for: .milliseconds(900))
+            save(SettingsWindow.shared.window?.contentView?.superview,
+                 to: folder.appending(path: "settings-\(tab.rawValue).png"))
         }
+
+        // The sidebar's frosted background doesn't capture; render its rows on a plain window.
+        await capture(List(SettingsTab.allCases) { tab in
+            Label { Text(tab.name) } icon: { IconTile(symbol: tab.symbol, tint: tab.tint, size: 20) }
+        }.frame(width: 190, height: 140), to: folder.appending(path: "settings-sidebar.png"))
 
         // Show built features switched on, without actually running them.
         let before = state.features.enabled
@@ -45,6 +62,21 @@ enum DebugSnapshot {
          "Thanks, sounds good!"].reversed().forEach(history.record)
         await capture(ClipboardListView(history: history, onPick: { _ in }, onClose: {}),
                       to: folder.appending(path: "clipboard.png"))
+
+        // Archive screens, if a test archive was passed: --snapshot <folder> <archive>
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "--snapshot"), i + 2 < args.count {
+            let url = URL(fileURLWithPath: args[i + 2])
+            if let entries = try? Archive(url: url).entries() {
+                await capture(ArchivePreviewView(name: url.lastPathComponent, tree: ArchiveTree(entries: entries))
+                    .frame(width: 520, height: 420), to: folder.appending(path: "quicklook.png"))
+            }
+            ArchiveBrowser.shared.open(url)
+            try? await Task.sleep(for: .milliseconds(1200))
+            if let window = NSApp.windows.first(where: { $0.title == url.lastPathComponent }) {
+                save(window.contentView?.superview, to: folder.appending(path: "archive.png"))
+            }
+        }
 
         NSApp.terminate(nil)
     }
@@ -63,6 +95,171 @@ enum DebugSnapshot {
         guard let view, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    // MARK: Brightness keys
+
+    /// Sends real F1/F2 key presses through the tap. Launch with `open --args` (needs Accessibility).
+    private static func keyTest(_ out: URL) async {
+        var lines: [String] = []
+        func log(_ name: String, _ ok: Bool, _ detail: String = "") {
+            lines.append("\(ok ? "PASS" : "FAIL") \(name)\(detail.isEmpty ? "" : " — \(detail)")")
+        }
+        let state = AppState.shared
+        let dimmer = state.dimmer
+        let savedBrightness = SystemBrightness.brightness ?? 0.5
+        let savedDim = dimmer.amount
+        let subzeroOn = state.features.isOn(.subzeroDimming)
+        log("subzero dimming is on", subzeroOn)
+        dimmer.start()
+        let keys = MediaKeys()
+        log("tap started", keys.start())
+
+        func press(_ code: CGKeyCode) async {
+            CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true)?.post(tap: .cghidEventTap)
+            CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)?.post(tap: .cghidEventTap)
+            try? await Task.sleep(for: .milliseconds(350))
+            lines.append("  press \(code): " + MediaKeys.takeSeen().joined(separator: ", ") + " | brightness \(String(format: "%.3f", SystemBrightness.brightness ?? -1)) dim \(String(format: "%.3f", AppState.shared.dimmer.level))")
+        }
+        func f(_ v: Double) -> String { String(format: "%.3f", v) }
+
+        let floor = Double(SystemBrightness.floor)
+        var lowest = 1.0
+        func bright() -> Double { let b = Double(SystemBrightness.brightness ?? -1); lowest = min(lowest, b); return b }
+
+        dimmer.amount = 0
+        SystemBrightness.setBrightness(2 * SystemBrightness.floor)
+        try? await Task.sleep(for: .milliseconds(1500)) // Let macOS finish moving there.
+        await press(145) // Would reach 0
+        log("F1 stops at lowest lit level", abs(bright() - floor) < 0.005 && dimmer.level == 0,
+            "brightness \(f(bright())) dim \(f(dimmer.level))")
+        await press(145)
+        log("F1 at lowest level dims below it", abs(dimmer.level - Dimmer.step) < 0.001 && abs(bright() - floor) < 0.005,
+            "dim \(f(dimmer.level)) brightness \(f(bright()))")
+        await press(145)
+        log("F1 again dims more", abs(dimmer.level - 2 * Dimmer.step) < 0.001, "dim \(f(dimmer.level))")
+        await press(144); await press(144)
+        log("F2 undoes dimming first", dimmer.level == 0 && abs(bright() - floor) < 0.005,
+            "dim \(f(dimmer.level)) brightness \(f(bright()))")
+        await press(144)
+        try? await Task.sleep(for: .milliseconds(400))
+        log("F2 above it goes to macOS", dimmer.level == 0 && bright() > floor + 0.01, "brightness \(f(bright()))")
+        log("screen never went black", lowest > 0.01, "lowest brightness \(f(lowest))")
+
+        // Already black (0) from before: F1 brings it back lit and dims.
+        SystemBrightness.setBrightness(0)
+        try? await Task.sleep(for: .milliseconds(1200))
+        await press(145)
+        log("F1 when black relights it", abs(bright() - floor) < 0.005 && dimmer.level > 0, "brightness \(f(bright())) dim \(f(dimmer.level))")
+
+        keys.stop()
+        SystemBrightness.setBrightness(savedBrightness)
+        dimmer.amount = savedDim
+        dimmer.stop()
+        lines.append("restored brightness \(f(Double(SystemBrightness.brightness ?? -1))) (was \(f(Double(savedBrightness)))), dim \(f(dimmer.amount))")
+        try? lines.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+        NSApp.terminate(nil)
+    }
+
+    // MARK: Notch
+
+    private static func notchTest(_ folder: URL) async {
+        let state = AppState.shared
+
+        // Real hardware readings.
+        if let screen = NotchController.notchScreen() {
+            let (rect, isReal) = NotchController.notchRect(on: screen)
+            check("notch found and centered", isReal && abs(rect.midX - screen.frame.midX) < 1,
+                  "\(screen.localizedName) \(rect)")
+            check("notch sits at the top edge", abs(rect.maxY - screen.frame.maxY) < 0.5)
+        }
+        let volume = SystemVolume.volume
+        check("volume readable", volume != nil, "\(volume.map { String(format: "%.2f", $0) } ?? "nil") muted=\(SystemVolume.isMuted)")
+        let brightness = SystemBrightness.brightness
+        check("brightness readable", brightness != nil, brightness.map { String(format: "%.2f", $0) } ?? "nil")
+        state.battery.read(notify: false)
+        check("battery readable", state.battery.level != nil,
+              "\(state.battery.level ?? -1)% plugged=\(state.battery.isPluggedIn) charging=\(state.battery.isCharging)")
+
+        // Volume set and restore, at the same level so nothing is heard.
+        if let volume {
+            SystemVolume.setVolume(volume)
+            check("volume set keeps level", abs((SystemVolume.volume ?? -1) - volume) < 0.01)
+        }
+
+        // Shelf: add, newest first, no duplicates, prune missing.
+        let saved = state.shelf.files
+        state.shelf.clear()
+        let a = folder.appending(path: "shelf-a.txt"), b = folder.appending(path: "shelf-b.txt")
+        try? "a".write(to: a, atomically: true, encoding: .utf8)
+        try? "b".write(to: b, atomically: true, encoding: .utf8)
+        state.shelf.add([a]); state.shelf.add([b]); state.shelf.add([a])
+        check("shelf newest first, no duplicates", state.shelf.files == [a, b])
+        try? FileManager.default.removeItem(at: b)
+        state.shelf.prune()
+        check("shelf drops deleted files", state.shelf.files == [a])
+        check("shelf saved", UserDefaults.standard.stringArray(forKey: "notch.shelfFiles") == [a.path])
+
+        // Track timing.
+        let start = Date.now.addingTimeInterval(-10)
+        let track = Track(player: .spotify, title: "Midnight City", artist: "M83", album: "Hurry Up, We're Dreaming",
+                          duration: 243, position: 61, isPlaying: true, artworkURL: nil, readAt: start)
+        check("progress moves while playing", abs(track.currentPosition() - 71) < 0.5)
+        var paused = track; paused.isPlaying = false
+        check("progress holds while paused", paused.currentPosition() == 61)
+
+        // Pictures of each state.
+        let art = NSImage(size: NSSize(width: 200, height: 200), flipped: false) { rect in
+            NSGradient(colors: [.systemOrange, .systemPink, .systemPurple])?.draw(in: rect, angle: -45)
+            return true
+        }
+        state.nowPlaying.preview(track, artwork: art)
+        let cal = Calendar.current
+        func at(_ h: Int, _ m: Int) -> Date { cal.date(bySettingHour: h, minute: m, second: 0, of: .now)! }
+        state.calendar.preview([
+            .init(id: "1", title: "Design review", start: .now.addingTimeInterval(-600), end: .now.addingTimeInterval(1800), isAllDay: false, color: .systemBlue),
+            .init(id: "2", title: "Team call", start: at(16, 0), end: at(16, 30), isAllDay: false, color: .systemGreen),
+            .init(id: "3", title: "Gym", start: at(19, 0), end: at(20, 0), isAllDay: false, color: .systemOrange),
+        ])
+        state.shelf.add([URL(fileURLWithPath: "/System/Applications/Calculator.app"),
+                         URL(fileURLWithPath: "/System/Library/Desktop Pictures")])
+
+        let model = NotchModel()
+        if let screen = NotchController.notchScreen() {
+            model.notchSize = NotchController.notchRect(on: screen).rect.size
+        }
+        let view = NotchView(model: model).environment(state)
+            .frame(width: 760, height: 260)
+            .background(Color(white: 0.55))
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.isReleasedWhenClosed = false
+        window.makeKeyAndOrderFront(nil)
+
+        func shot(_ name: String) async {
+            try? await Task.sleep(for: .milliseconds(900))
+            save(window.contentView, to: folder.appending(path: "notch-\(name).png"))
+        }
+        model.isOpen = false
+        await shot("live")
+        model.hud = .volume(0.62, muted: false); await shot("volume")
+        model.hud = .brightness(0, dim: 0.45); await shot("dimming")
+        model.hud = .charging(82, plugged: true); await shot("charging")
+        model.hud = nil
+        model.isOpen = true; await shot("open")
+        model.isDropTarget = true; await shot("drop")
+        model.isDropTarget = false
+        state.nowPlaying.preview(nil, artwork: nil)
+        state.shelf.clear()
+        await shot("open-empty")
+        window.orderOut(nil)
+
+        // Put the user's shelf back.
+        state.shelf.clear()
+        state.shelf.add(saved.reversed())
+        try? FileManager.default.removeItem(at: a)
+        print("DONE")
+        fflush(stdout)
+        NSApp.terminate(nil)
     }
 
     // MARK: Self-test
@@ -114,15 +311,28 @@ enum DebugSnapshot {
         // Dimming, nearly invisible amount.
         let dimmer = Dimmer()
         let savedAmount = dimmer.amount
-        dimmer.amount = 0.03
+        let ids = NSScreen.screens.compactMap(\.displayID)
+        let before = ids.compactMap { Gamma.read($0) }
+        dimmer.amount = 0
         dimmer.start()
+        dimmer.amount = 0.03
+        let dimmed = ids.compactMap { Gamma.read($0) }
+        let gammaOK = zip(before, dimmed).allSatisfy { $0.scaled(by: 0.97).isClose(to: $1) }
+        check("gamma dims every screen", gammaOK && dimmed.count == ids.count && dimmer.overlayScreens.isEmpty,
+              "\(dimmed.count) screens, overlays \(dimmer.overlayScreens.count), top red \(dimmed.first?.red.last ?? -1)")
+        dimmer.amount = 0
+        check("gamma back to normal at zero", zip(before, ids.compactMap { Gamma.read($0) }).allSatisfy { $0.isClose(to: $1) })
+        dimmer.forceOverlay = true
+        dimmer.amount = 0.03
         let overlays = NSApp.windows.filter { $0.isVisible && $0.ignoresMouseEvents && $0.level.rawValue == Int(CGWindowLevelForKey(.screenSaverWindow)) }
-        check("dimming covers every screen", overlays.count == NSScreen.screens.count,
+        check("overlay fallback covers every screen", overlays.count == NSScreen.screens.count
+              && overlays.allSatisfy { o in NSScreen.screens.contains { $0.frame == o.frame } },
               "\(overlays.count) overlays, \(NSScreen.screens.count) screens")
-        check("dimming overlays cover full screen",
-              zip(overlays.map(\.frame), NSScreen.screens.map(\.frame)).allSatisfy { a, b in NSScreen.screens.contains { $0.frame == a } })
+        dimmer.forceOverlay = false
+        dimmer.amount = 0.03
         dimmer.stop()
-        check("dimming removed on stop", NSApp.windows.filter { $0.isVisible && $0.ignoresMouseEvents }.isEmpty)
+        check("dimming removed on stop", NSApp.windows.filter { $0.isVisible && $0.ignoresMouseEvents && $0.level.rawValue == Int(CGWindowLevelForKey(.screenSaverWindow)) }.isEmpty
+              && zip(before, ids.compactMap { Gamma.read($0) }).allSatisfy { $0.isClose(to: $1) })
         dimmer.amount = savedAmount
 
         // Scroll + paste need Accessibility.
@@ -134,6 +344,89 @@ enum DebugSnapshot {
 
         await phase3Tests(trusted: trusted)
         NSApp.terminate(nil)
+    }
+
+    // MARK: Archive test
+
+    private static func archiveTest(_ folder: URL) {
+        let fm = FileManager.default
+        func read(_ url: URL) -> String { (try? String(contentsOf: url, encoding: .utf8)) ?? "<missing>" }
+        func fresh(_ name: String) -> URL {
+            let dir = folder.appending(path: "out-\(name)")
+            try? fm.removeItem(at: dir)
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            return dir
+        }
+
+        for name in ["plain.zip", "plain.tar.gz", "plain.7z"] {
+            let archive = Archive(url: folder.appending(path: name))
+            do {
+                let entries = try archive.entries()
+                let tree = ArchiveTree(entries: entries)
+                let root = tree.items(in: "").map(\.name)
+                let docs = tree.items(in: "docs")
+                check("\(name) lists files", tree.fileCount == 3, "\(tree.fileCount) files")
+                check("\(name) folders first, then files", root == ["docs", "a.txt"], "\(root)")
+                check("\(name) folder size and count",
+                      tree.items(in: "").first?.size == 5004 && tree.items(in: "").first?.itemCount == 2,
+                      "size \(tree.items(in: "").first?.size ?? -1), items \(tree.items(in: "").first?.itemCount ?? -1)")
+                check("\(name) nested folder", docs.map(\.name) == ["deep", "b.txt"], "\(docs.map(\.name))")
+                check("\(name) search", tree.search("c.b").map(\.path) == ["docs/deep/c.bin"])
+
+                let out = fresh(name)
+                let written = try archive.extract(to: out)
+                check("\(name) extract all", read(out.appending(path: "a.txt")) == "hello brimbar\n"
+                      && read(out.appending(path: "docs/b.txt")) == "bee\n"
+                      && (try? Data(contentsOf: out.appending(path: "docs/deep/c.bin")).count) == 5000,
+                      "\(written.map(\.lastPathComponent))")
+
+                let part = fresh("\(name)-part")
+                try archive.extract(["docs/b.txt", "docs/deep"], base: "docs", to: part)
+                let names = (try? fm.contentsOfDirectory(atPath: part.path).sorted()) ?? []
+                check("\(name) extract selection from inside a folder", names == ["b.txt", "deep"]
+                      && fm.fileExists(atPath: part.appending(path: "deep/c.bin").path), "\(names)")
+            } catch {
+                check("\(name) opens", false, error.localizedDescription)
+            }
+        }
+
+        // Password zip
+        var locked = Archive(url: folder.appending(path: "locked.zip"))
+        let lockedTree = ArchiveTree(entries: (try? locked.entries()) ?? [])
+        check("locked.zip lists without password", lockedTree.fileCount == 2)
+        check("locked.zip marked encrypted", lockedTree.hasEncrypted)
+        func extractError(_ archive: Archive) -> ArchiveError? {
+            do { try archive.extract(to: fresh("locked")); return nil } catch { return error as? ArchiveError }
+        }
+        check("locked.zip asks for password", extractError(locked) == .needsPassword, "\(String(describing: extractError(locked)))")
+        locked.password = "nope"
+        check("locked.zip rejects wrong password", extractError(locked) == .wrongPassword, "\(String(describing: extractError(locked)))")
+        locked.password = "secret123"
+        let unlocked = fresh("unlocked")
+        _ = try? locked.extract(to: unlocked)
+        check("locked.zip opens with right password", read(unlocked.appending(path: "a.txt")) == "hello brimbar\n")
+
+        // Harmful paths
+        let evil = Archive(url: folder.appending(path: "evil.zip"))
+        let evilOut = fresh("evil")
+        var evilError: ArchiveError?
+        do { try evil.extract(to: evilOut) } catch { evilError = error as? ArchiveError }
+        let escaped = fm.fileExists(atPath: folder.appending(path: "escaped.txt").path)
+            || fm.fileExists(atPath: evilOut.deletingLastPathComponent().appending(path: "escaped.txt").path)
+        check("harmful '../' path skipped", !escaped, "error: \(String(describing: evilError))")
+        check("safe files next to it still extracted", read(evilOut.appending(path: "ok.txt")) == "fine")
+
+        // macOS clutter hidden
+        let junk = ArchiveTree(entries: (try? Archive(url: folder.appending(path: "junk.zip")).entries()) ?? [])
+        check("__MACOSX and .DS_Store hidden", junk.items(in: "").map(\.name) == ["real.txt"],
+              "\(junk.items(in: "").map(\.name))")
+
+        // Not an archive
+        let bogus = folder.appending(path: "not-an-archive.zip")
+        try? Data("hello".utf8).write(to: bogus)
+        var bogusError: Error?
+        do { _ = try Archive(url: bogus).entries() } catch { bogusError = error }
+        check("broken file gives an error, not a crash", bogusError != nil, bogusError?.localizedDescription ?? "")
     }
 
     private static func phase3Tests(trusted: Bool) async {

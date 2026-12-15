@@ -4,3 +4,5 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 
+# Personal signing identity
+Config/Local.xcconfig

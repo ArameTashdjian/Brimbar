@@ -6,8 +6,38 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		B1A0000000000000000000BC /* ArchivePreview.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B1A0000000000000000000B1 /* ArchivePreview.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B1A0000000000000000000BD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B1A0000000000000000000AA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B1A0000000000000000000B5;
+			remoteInfo = ArchivePreview;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B1A0000000000000000000BB /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B1A0000000000000000000BC /* ArchivePreview.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		B1A0000000000000000000B1 /* ArchivePreview.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ArchivePreview.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B1A0000000000000000000A1 /* Brimbar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Brimbar.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1A0000000000000000000C1 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Signing.xcconfig; path = Config/Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,10 +46,27 @@
 			path = Brimbar;
 			sourceTree = "<group>";
 		};
+		B1A0000000000000000000B2 /* ArchivePreview */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ArchivePreview;
+			sourceTree = "<group>";
+		};
+		B1A0000000000000000000B3 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		B1A0000000000000000000A3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1A0000000000000000000B4 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -33,6 +80,9 @@
 			isa = PBXGroup;
 			children = (
 				B1A0000000000000000000A2 /* Brimbar */,
+				B1A0000000000000000000B3 /* Shared */,
+				B1A0000000000000000000B2 /* ArchivePreview */,
+				B1A0000000000000000000C1 /* Signing.xcconfig */,
 				B1A0000000000000000000A5 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +91,7 @@
 			isa = PBXGroup;
 			children = (
 				B1A0000000000000000000A1 /* Brimbar.app */,
+				B1A0000000000000000000B1 /* ArchivePreview.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -55,13 +106,16 @@
 				B1A0000000000000000000A8 /* Sources */,
 				B1A0000000000000000000A3 /* Frameworks */,
 				B1A0000000000000000000A9 /* Resources */,
+				B1A0000000000000000000BB /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B1A0000000000000000000BE /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				B1A0000000000000000000A2 /* Brimbar */,
+				B1A0000000000000000000B3 /* Shared */,
 			);
 			name = Brimbar;
 			packageProductDependencies = (
@@ -69,6 +123,29 @@
 			productName = Brimbar;
 			productReference = B1A0000000000000000000A1 /* Brimbar.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B1A0000000000000000000B5 /* ArchivePreview */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1A0000000000000000000B6 /* Build configuration list for PBXNativeTarget "ArchivePreview" */;
+			buildPhases = (
+				B1A0000000000000000000B7 /* Sources */,
+				B1A0000000000000000000B4 /* Frameworks */,
+				B1A0000000000000000000B8 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B1A0000000000000000000B2 /* ArchivePreview */,
+				B1A0000000000000000000B3 /* Shared */,
+			);
+			name = ArchivePreview;
+			packageProductDependencies = (
+			);
+			productName = ArchivePreview;
+			productReference = B1A0000000000000000000B1 /* ArchivePreview.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -81,6 +158,9 @@
 				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					B1A0000000000000000000A6 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					B1A0000000000000000000B5 = {
 						CreatedOnToolsVersion = 27.2;
 					};
 				};
@@ -100,12 +180,20 @@
 			projectRoot = "";
 			targets = (
 				B1A0000000000000000000A6 /* Brimbar */,
+				B1A0000000000000000000B5 /* ArchivePreview */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		B1A0000000000000000000A9 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1A0000000000000000000B8 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -122,11 +210,27 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B1A0000000000000000000B7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B1A0000000000000000000BE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B1A0000000000000000000B5 /* ArchivePreview */;
+			targetProxy = B1A0000000000000000000BD /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		B1A0000000000000000000AC /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = B1A0000000000000000000C1 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
@@ -147,6 +251,7 @@
 		};
 		B1A0000000000000000000AD /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = B1A0000000000000000000C1 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
@@ -165,24 +270,27 @@
 		B1A0000000000000000000AE /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Brimbar-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Brimbar;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Brimbar asks Finder which folder is open so it can create new files there.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Brimbar asks Finder which folder is open to create new files there, and asks Spotify and Music what is playing to show it in the notch.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Brimbar shows today's events in the notch.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = "-larchive";
 				PRODUCT_BUNDLE_IDENTIFIER = app.brimbar.Brimbar;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = "Shared/ArchiveBridge.h";
 				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
@@ -190,24 +298,79 @@
 		B1A0000000000000000000AF /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Brimbar-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Brimbar;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Brimbar asks Finder which folder is open so it can create new files there.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Brimbar asks Finder which folder is open to create new files there, and asks Spotify and Music what is playing to show it in the notch.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Brimbar shows today's events in the notch.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = "-larchive";
 				PRODUCT_BUNDLE_IDENTIFIER = app.brimbar.Brimbar;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = "Shared/ArchiveBridge.h";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		B1A0000000000000000000B9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ArchivePreview.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "ArchivePreview-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Brimbar Archive Preview";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = "-larchive";
+				PRODUCT_BUNDLE_IDENTIFIER = app.brimbar.Brimbar.ArchivePreview;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = "Shared/ArchiveBridge.h";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		B1A0000000000000000000BA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ArchivePreview.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "ArchivePreview-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Brimbar Archive Preview";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = "-larchive";
+				PRODUCT_BUNDLE_IDENTIFIER = app.brimbar.Brimbar.ArchivePreview;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = "Shared/ArchiveBridge.h";
 				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
@@ -229,6 +392,15 @@
 			buildConfigurations = (
 				B1A0000000000000000000AC /* Debug */,
 				B1A0000000000000000000AD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B1A0000000000000000000B6 /* Build configuration list for PBXNativeTarget "ArchivePreview" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1A0000000000000000000B9 /* Debug */,
+				B1A0000000000000000000BA /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

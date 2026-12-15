@@ -1,0 +1,6 @@
+// Builds are signed ad-hoc by default, so anyone can build Brimbar.
+// To keep macOS permissions (like Accessibility) across rebuilds, create
+// Config/Local.xcconfig (git ignores it) with your own signing identity, for example:
+//   CODE_SIGN_IDENTITY = Brimbar Local
+CODE_SIGN_IDENTITY = -
+#include? "Local.xcconfig"
