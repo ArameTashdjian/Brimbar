@@ -15,6 +15,7 @@ final class AppState {
     let dragSnapper = DragSnapper()
 
     let monitors = MonitorBrightness()
+    let appAudio = AppAudio()
     let notchSettings = NotchSettings()
     let nowPlaying = NowPlaying()
     let shelf = FileShelf()
@@ -99,6 +100,9 @@ final class AppState {
             QuickLookExtension.setEnabled(on)
         case .notch:
             applyNotch()
+        case .appVolume, .appOutput:
+            appAudio.set(volume: features.isOn(.appVolume), output: features.isOn(.appOutput))
+            if on && !appAudio.canTap { appAudio.requestAccess() }
         case .monitorBrightness:
             on ? monitors.start() : monitors.stop()
             applyNotch() // F1/F2 on external screens.

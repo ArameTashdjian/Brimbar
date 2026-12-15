@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import CoreAudio
 import SwiftUI
 
 /// Debug only.
@@ -10,7 +11,7 @@ enum DebugSnapshot {
     static var isRequested: Bool {
         let args = ProcessInfo.processInfo.arguments
         return args.contains("--snapshot") || args.contains("--selftest") || args.contains("--archivetest")
-            || args.contains("--notchtest") || args.contains("--axcheck") || args.contains("--keytest") || args.contains("--nowplaying") || args.contains("--monitortest")
+            || args.contains("--notchtest") || args.contains("--axcheck") || args.contains("--keytest") || args.contains("--nowplaying") || args.contains("--monitortest") || args.contains("--audiotest")
     }
 
     static func runIfRequested() {
@@ -27,6 +28,8 @@ enum DebugSnapshot {
             Task { await keyTest(URL(fileURLWithPath: args[i + 1])) }
         } else if let i = args.firstIndex(of: "--nowplaying"), i + 1 < args.count {
             Task { await nowPlayingTest(URL(fileURLWithPath: args[i + 1])) }
+        } else if let i = args.firstIndex(of: "--audiotest"), i + 1 < args.count {
+            Task { await audioTest(URL(fileURLWithPath: args[i + 1])) }
         } else if let i = args.firstIndex(of: "--monitortest"), i + 1 < args.count {
             Task { await monitorTest(URL(fileURLWithPath: args[i + 1])) }
         } else if args.contains("--selftest") {
@@ -162,6 +165,146 @@ enum DebugSnapshot {
         dimmer.stop()
         lines.append("restored brightness \(f(Double(SystemBrightness.brightness ?? -1))) (was \(f(Double(savedBrightness)))), dim \(f(dimmer.amount))")
         try? lines.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+        NSApp.terminate(nil)
+    }
+
+    // MARK: App audio
+
+    /// Runs `mix` on made-up buffers. Returns the output samples per buffer.
+    private static func runMix(_ inputs: [[Float]], inChannels: [Int], outChannels: [Int], frames: Int,
+                               gain: Float, tapChannels: Int) -> (out: [[Float]], peak: Float) {
+        let inList = AudioBufferList.allocate(maximumBuffers: max(inputs.count, 1))
+        inList.count = inputs.count
+        let outList = AudioBufferList.allocate(maximumBuffers: outChannels.count)
+        defer { free(inList.unsafeMutablePointer); free(outList.unsafeMutablePointer) }
+        var keep: [UnsafeMutablePointer<Float>] = []
+        for (i, samples) in inputs.enumerated() {
+            let p = UnsafeMutablePointer<Float>.allocate(capacity: samples.count)
+            p.initialize(from: samples, count: samples.count)
+            keep.append(p)
+            inList[i] = AudioBuffer(mNumberChannels: UInt32(inChannels[i]), mDataByteSize: UInt32(samples.count * 4), mData: p)
+        }
+        var outs: [UnsafeMutablePointer<Float>] = []
+        for (i, channels) in outChannels.enumerated() {
+            let p = UnsafeMutablePointer<Float>.allocate(capacity: channels * frames)
+            p.initialize(repeating: 9, count: channels * frames)
+            outs.append(p)
+            outList[i] = AudioBuffer(mNumberChannels: UInt32(channels), mDataByteSize: UInt32(channels * frames * 4), mData: p)
+        }
+        let peak = AppTap.mix(input: inList.unsafePointer, output: outList.unsafeMutablePointer, gain: gain, tapChannels: tapChannels)
+        let result = outs.enumerated().map { i, p in Array(UnsafeBufferPointer(start: p, count: outChannels[i] * frames)) }
+        (keep + outs).forEach { $0.deallocate() }
+        return (result, peak)
+    }
+
+    /// A quiet 440 Hz tone, as a WAV file.
+    private static func writeTone(_ url: URL, seconds: Double, amplitude: Double) {
+        let rate = 44_100, count = Int(Double(rate) * seconds)
+        var data = Data()
+        func put<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
+        data.append(contentsOf: Array("RIFF".utf8)); put(UInt32(36 + count * 2))
+        data.append(contentsOf: Array("WAVEfmt ".utf8)); put(UInt32(16)); put(UInt16(1)); put(UInt16(1))
+        put(UInt32(rate)); put(UInt32(rate * 2)); put(UInt16(2)); put(UInt16(16))
+        data.append(contentsOf: Array("data".utf8)); put(UInt32(count * 2))
+        for i in 0..<count { put(Int16(amplitude * 32767 * sin(2 * .pi * 440 * Double(i) / Double(rate)))) }
+        try? data.write(to: url)
+    }
+
+    private static func audioTest(_ folder: URL) async {
+        // Mixing.
+        let a = runMix([[0.5, -0.25, 1, -1]], inChannels: [2], outChannels: [2], frames: 2, gain: 0.5, tapChannels: 2)
+        check("stereo in, stereo out, half volume", a.out[0] == [0.25, -0.125, 0.5, -0.5] && a.peak == 1, "\(a.out[0])")
+        let b = runMix([[7, 7, 0.1, 0.2, 7, 7, 0.3, 0.4]], inChannels: [4], outChannels: [2], frames: 2, gain: 1, tapChannels: 2)
+        check("skips the device's own inputs", b.out[0] == [0.1, 0.2, 0.3, 0.4], "\(b.out[0])")
+        let c = runMix([[0.1, 0.2, 0.3, 0.4]], inChannels: [2], outChannels: [1, 1], frames: 2, gain: 1, tapChannels: 2)
+        check("separate output buffers", c.out == [[0.1, 0.3], [0.2, 0.4]], "\(c.out)")
+        let d = runMix([[0.1, 0.2, 0.3, 0.4]], inChannels: [2], outChannels: [2], frames: 3, gain: 0, tapChannels: 2)
+        check("muted is silent, extra frames cleared", d.out[0].allSatisfy { $0 == 0 }, "\(d.out[0])")
+        let e = runMix([], inChannels: [], outChannels: [2], frames: 2, gain: 1, tapChannels: 2)
+        check("no input gives silence", e.out[0].allSatisfy { $0 == 0 })
+
+        // Routes.
+        var route = AppAudio.Route()
+        check("full volume on system output is left alone", route.isDefault)
+        route.volume = 0.4
+        check("lower volume needs a tap", !route.isDefault && route.gain == 0.4)
+        route.muted = true
+        check("muted gain is zero", route.gain == 0)
+
+        // This Mac.
+        let devices = AudioDevice.outputs()
+        let system = AudioDevice.systemOutput()
+        check("lists output devices", !devices.isEmpty, devices.map(\.name).joined(separator: ", "))
+        check("knows the system output", devices.contains { $0.id == system },
+              devices.first { $0.id == system }?.name ?? "none")
+        let apps = AudioProcesses.apps()
+        let helpers = apps.filter { $0.processes.count > 1 }
+        check("groups apps with their helpers", true,
+              "\(apps.count) apps, grouped: " + helpers.map { "\($0.name) (\($0.processes.count))" }.joined(separator: ", "))
+        check("not listing itself", !apps.contains { $0.pid == getpid() })
+
+        let granted = AudioCapture.isGranted
+        print("INFO sound access: \(granted ? "allowed" : "not allowed yet")")
+        if granted {
+            // Tap a quiet tone at zero volume. It should arrive at the tap and play silent.
+            let tone = FileManager.default.temporaryDirectory.appending(path: "brimbar-tone.wav")
+            writeTone(tone, seconds: 3, amplitude: 0.02)
+            let player = Process()
+            player.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
+            player.arguments = ["-v", "0.3", tone.path]
+            try? player.run()
+            var process: AudioObjectID?
+            for _ in 0..<40 where process == nil {
+                try? await Task.sleep(for: .milliseconds(25))
+                let ids: [AudioObjectID] = CA.array(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList)
+                process = ids.first { (CA.value($0, kAudioProcessPropertyPID) as pid_t?) == player.processIdentifier }
+            }
+            check("finds the player's audio process", process != nil)
+            if let process, let output = devices.first(where: { $0.id == system })?.uid {
+                do {
+                    let tap = try AppTap(name: "test", processes: [process], outputUID: output)
+                    tap.gain = 0
+                    try tap.start()
+                    try? await Task.sleep(for: .seconds(1.5))
+                    let stats = tap.takeStats()
+                    check("tap runs", stats.callbacks > 10, "\(stats.callbacks) callbacks")
+                    check("tap hears the app", stats.peak > 0.002, String(format: "peak %.4f", stats.peak))
+                    tap.stop()
+                    let after = AudioDevice.outputs()
+                    check("tap cleaned up", !after.contains { $0.uid.hasPrefix(AppTap.uidPrefix) } && after.count == devices.count)
+                } catch {
+                    check("tap starts", false, "\(error)")
+                }
+            }
+            player.terminate()
+            try? FileManager.default.removeItem(at: tone)
+        }
+
+        // Menu picture.
+        let state = AppState.shared
+        let previewDevices = [
+            AudioDevice(id: 1, uid: "a", name: "MacBook Pro Speakers", transport: kAudioDeviceTransportTypeBuiltIn),
+            AudioDevice(id: 2, uid: "b", name: "AirPods Pro", transport: kAudioDeviceTransportTypeBluetooth),
+        ]
+        state.appAudio.preview(apps: [
+            .init(id: "com.apple.Safari", name: "Safari", pid: 0, processes: [1], isPlaying: true),
+            .init(id: "com.apple.Music", name: "Music", pid: 0, processes: [2], isPlaying: true),
+            .init(id: "com.tinyspeck.slackmacgap", name: "Slack", pid: 0, processes: [3], isPlaying: false),
+        ], devices: previewDevices, routes: [
+            "com.apple.Safari": .init(volume: 0.45),
+            "com.apple.Music": .init(volume: 0.8, deviceUID: "b"),
+            "com.tinyspeck.slackmacgap": .init(volume: 0.6, muted: true),
+        ])
+        let saved = state.features.onChange
+        let was = (state.features.isOn(.appVolume), state.features.isOn(.appOutput))
+        state.features.onChange = { _, _ in }
+        state.features.set(.appVolume, on: true)
+        state.features.set(.appOutput, on: true)
+        await capture(MenuView().environment(state).frame(width: 280), to: folder.appending(path: "menu-audio.png"))
+        state.features.set(.appVolume, on: was.0)
+        state.features.set(.appOutput, on: was.1)
+        state.features.onChange = saved
+        print("DONE"); fflush(stdout)
         NSApp.terminate(nil)
     }
 

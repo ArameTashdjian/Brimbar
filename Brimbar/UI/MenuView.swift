@@ -86,6 +86,16 @@ private struct FeatureDetail: View {
             shortcutHint(.plainTextPaste)
         case .monitorBrightness:
             MonitorSliders(monitors: state.monitors)
+        case .appVolume:
+            AppAudioList(audio: state.appAudio, showVolume: true, showDevice: state.features.isOn(.appOutput))
+        case .appOutput:
+            VStack(alignment: .leading, spacing: 8) {
+                SystemOutputPicker(audio: state.appAudio)
+                // With App volume on, each app's speaker is picked in that list instead.
+                if !state.features.isOn(.appVolume) {
+                    AppAudioList(audio: state.appAudio, showVolume: false, showDevice: true)
+                }
+            }
         case .subzeroDimming:
             @Bindable var dimmer = state.dimmer
             VStack(alignment: .leading, spacing: 6) {
@@ -215,4 +225,146 @@ private struct MonitorSliders: View {
             }
         }
     }
+}
+
+/// Where all sound goes, like the Sound menu.
+private struct SystemOutputPicker: View {
+    let audio: AppAudio
+
+    var body: some View {
+        Menu {
+            ForEach(audio.devices) { device in
+                Button {
+                    audio.setSystemOutput(device.id)
+                } label: {
+                    if device.id == audio.systemOutput {
+                        Label(device.name, systemImage: "checkmark")
+                    } else {
+                        Text(device.name)
+                    }
+                }
+            }
+        } label: {
+            Label(current?.name ?? "No output", systemImage: current?.symbol ?? "speaker.slash")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .font(.caption)
+    }
+
+    private var current: AudioDevice? { audio.devices.first { $0.id == audio.systemOutput } }
+}
+
+/// Apps that play sound, each with a volume slider and/or a speaker choice.
+private struct AppAudioList: View {
+    let audio: AppAudio
+    let showVolume: Bool
+    let showDevice: Bool
+
+    var body: some View {
+        if !audio.canTap {
+            Button("Allow sound access") { audio.requestAccess() }
+                .controlSize(.small)
+                .help("Needed to change one app's sound. Brimbar never records or saves it.")
+        } else if audio.apps.isEmpty {
+            Text("Apps appear here once they play sound")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(audio.apps) { app in
+                    AppAudioRow(audio: audio, app: app, showVolume: showVolume, showDevice: showDevice)
+                }
+            }
+        }
+    }
+}
+
+private struct AppAudioRow: View {
+    let audio: AppAudio
+    let app: AppAudio.App
+    let showVolume: Bool
+    let showDevice: Bool
+
+    var body: some View {
+        let route = audio.route(for: app.id)
+        HStack(spacing: 6) {
+            Image(nsImage: icon)
+                .resizable()
+                .frame(width: 18, height: 18)
+                .opacity(app.isPlaying ? 1 : 0.5)
+                .help(app.name)
+            if showVolume {
+                Button {
+                    audio.toggleMute(app.id)
+                } label: {
+                    Image(systemName: route.muted || route.volume < 0.01 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .frame(width: 16)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help(route.muted ? "Unmute \(app.name)" : "Mute \(app.name)")
+                Slider(value: Binding(
+                    get: { route.muted ? 0 : route.volume },
+                    set: { audio.setVolume($0, for: app.id) }
+                ), in: 0...1)
+                    .controlSize(.mini)
+            } else {
+                Text(app.name)
+                    .font(.caption)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+            }
+            if showDevice {
+                DeviceMenu(audio: audio, app: app, selected: route.deviceUID)
+            }
+            if audio.failed.contains(app.id) {
+                Image(systemName: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .help("Couldn't change this app's sound.")
+            }
+        }
+    }
+
+    private var icon: NSImage {
+        if let icon = NSRunningApplication(processIdentifier: app.pid)?.icon { return icon }
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.id) {
+            return NSWorkspace.shared.icon(forFile: url.path)
+        }
+        return NSWorkspace.shared.icon(for: .unixExecutable)
+    }
+}
+
+/// Picks the speaker for one app. Shows the device's icon to stay small.
+private struct DeviceMenu: View {
+    let audio: AppAudio
+    let app: AppAudio.App
+    let selected: String?
+
+    var body: some View {
+        Menu {
+            Button {
+                audio.setDevice(nil, for: app.id)
+            } label: {
+                if selected == nil { Label("Same as system", systemImage: "checkmark") } else { Text("Same as system") }
+            }
+            Divider()
+            ForEach(audio.devices) { device in
+                Button {
+                    audio.setDevice(device.uid, for: app.id)
+                } label: {
+                    if selected == device.uid { Label(device.name, systemImage: "checkmark") } else { Text(device.name) }
+                }
+            }
+        } label: {
+            Image(systemName: device?.symbol ?? "speaker.wave.2")
+                .foregroundStyle(selected == nil ? Color.secondary : Color.accentColor)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(device.map { "\(app.name) plays on \($0.name)" } ?? "\(app.name) plays on the system output")
+    }
+
+    private var device: AudioDevice? { selected.flatMap { uid in audio.devices.first { $0.uid == uid } } }
 }

@@ -29,7 +29,7 @@ enum Feature: String, CaseIterable, Identifiable {
         case .newFileInFinder: "New file in Finder"
         case .archiveBrowsing: "Archive browsing"
         case .appVolume: "App volume"
-        case .appOutput: "App output device"
+        case .appOutput: "Sound output"
         case .scrollDirection: "Mouse scroll direction"
         case .keepAwake: "Keep awake"
         }
@@ -57,8 +57,7 @@ enum Feature: String, CaseIterable, Identifiable {
     var isBuilt: Bool {
         switch self {
         case .notch, .clipboardHistory, .plainTextPaste, .monitorBrightness, .subzeroDimming, .scrollDirection, .keepAwake,
-             .windowSnapping, .cutPasteFiles, .newFileInFinder, .archiveBrowsing: true
-        default: false
+             .windowSnapping, .cutPasteFiles, .newFileInFinder, .archiveBrowsing, .appVolume, .appOutput: true
         }
     }
 
