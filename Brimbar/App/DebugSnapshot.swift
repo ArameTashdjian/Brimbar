@@ -11,7 +11,7 @@ enum DebugSnapshot {
     static var isRequested: Bool {
         let args = ProcessInfo.processInfo.arguments
         return args.contains("--snapshot") || args.contains("--selftest") || args.contains("--archivetest")
-            || args.contains("--notchtest") || args.contains("--axcheck") || args.contains("--keytest") || args.contains("--nowplaying") || args.contains("--monitortest") || args.contains("--audiotest")
+            || args.contains("--notchtest") || args.contains("--axcheck") || args.contains("--keytest") || args.contains("--nowplaying") || args.contains("--monitortest") || args.contains("--audiotest") || args.contains("--screentexttest") || args.contains("--keyboardtest")
     }
 
     static func runIfRequested() {
@@ -28,6 +28,10 @@ enum DebugSnapshot {
             Task { await keyTest(URL(fileURLWithPath: args[i + 1])) }
         } else if let i = args.firstIndex(of: "--nowplaying"), i + 1 < args.count {
             Task { await nowPlayingTest(URL(fileURLWithPath: args[i + 1])) }
+        } else if let i = args.firstIndex(of: "--keyboardtest"), i + 1 < args.count {
+            Task { await keyboardTest(URL(fileURLWithPath: args[i + 1])) }
+        } else if let i = args.firstIndex(of: "--screentexttest"), i + 1 < args.count {
+            Task { await screenTextTest(URL(fileURLWithPath: args[i + 1])) }
         } else if let i = args.firstIndex(of: "--audiotest"), i + 1 < args.count {
             Task { await audioTest(URL(fileURLWithPath: args[i + 1])) }
         } else if let i = args.firstIndex(of: "--monitortest"), i + 1 < args.count {
@@ -179,6 +183,171 @@ enum DebugSnapshot {
         dimmer.stop()
         lines.append("restored brightness \(f(Double(SystemBrightness.brightness ?? -1))) (was \(f(Double(savedBrightness)))), dim \(f(dimmer.amount))")
         try? lines.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+        NSApp.terminate(nil)
+    }
+
+    // MARK: Keyboard light
+
+    private static func keyboardTest(_ folder: URL) async {
+        let light = KeyboardLight()
+        check("finds the built-in keyboard light", light.isAvailable)
+        guard light.isAvailable else { print("DONE"); NSApp.terminate(nil); return }
+        light.refresh()
+        let saved = (light.level, light.isAuto, light.idleTime)
+        print(String(format: "INFO before: level %.3f, auto %@, off after %.0f s", saved.0, saved.1 ? "on" : "off", saved.2))
+
+        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.02 }
+        light.setAuto(false)
+        try? await Task.sleep(for: .milliseconds(200))
+        light.set(0.5)
+        try? await Task.sleep(for: .milliseconds(300))
+        light.refresh()
+        check("sets the level", near(light.level, 0.5), String(format: "%.3f", light.level))
+        let up = light.step(up: true)
+        let down = light.step(up: false)
+        check("key steps move by a sixteenth", near(up, 0.5625) && near(down, 0.5), "\(up), \(down)")
+        light.set(0)
+        try? await Task.sleep(for: .milliseconds(300))
+        light.refresh()
+        check("turns off at zero", light.level < 0.01, String(format: "%.3f", light.level))
+        check("can't step below off", light.step(up: false) == 0)
+        light.refresh()
+        check("auto setting off", !light.isAuto)
+
+        light.setIdleTime(10)
+        try? await Task.sleep(for: .milliseconds(200))
+        light.refresh()
+        check("sets turn-off time", light.idleTime == 10, "\(light.idleTime)")
+
+        // Picture of the menu part.
+        let state = AppState.shared
+        let was = state.features.isOn(.keyboardLight)
+        let onChange = state.features.onChange
+        state.features.onChange = { _, _ in }
+        state.features.set(.keyboardLight, on: true)
+        light.set(0.6)
+        await capture(KeyboardLightPreview(light: light).frame(width: 250).padding(14)
+            .background(Color(white: 0.16)).environment(\.colorScheme, .dark), to: folder.appending(path: "keyboard.png"))
+        state.features.set(.keyboardLight, on: was)
+        state.features.onChange = onChange
+
+        // Put everything back.
+        light.setIdleTime(saved.2)
+        light.set(saved.0)
+        light.setAuto(saved.1)
+        try? await Task.sleep(for: .milliseconds(400))
+        light.refresh()
+        check("settings restored", light.isAuto == saved.1 && light.idleTime == saved.2 && (saved.1 || near(light.level, saved.0)),
+              String(format: "level %.3f, auto %@, off after %.0f s", light.level, light.isAuto ? "on" : "off", light.idleTime))
+        print("DONE"); fflush(stdout)
+        NSApp.terminate(nil)
+    }
+
+    // MARK: Screen text
+
+    private static func textImage(_ lines: [String], size: NSSize) -> CGImage? {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2),
+                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        rep.size = size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor.white.setFill()
+        NSRect(origin: .zero, size: size).fill()
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 18), .foregroundColor: NSColor.black]
+        for (i, line) in lines.enumerated() {
+            (line as NSString).draw(at: NSPoint(x: 20, y: size.height - 40 - CGFloat(i) * 30), withAttributes: attrs)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        return rep.cgImage
+    }
+
+    private static func screenTextTest(_ folder: URL) async {
+        let lines = ["Brimbar reads this line", "Second line 48213"]
+
+        let converted = ScreenText.displayRect(CGRect(x: 10, y: 20, width: 100, height: 50), screenHeight: 1000)
+        check("flips the box to the display's top-left origin", converted == CGRect(x: 10, y: 930, width: 100, height: 50), "\(converted)")
+
+        if let image = textImage(lines, size: NSSize(width: 420, height: 100)) {
+            let found = (try? await ScreenText.recognize(image)) ?? []
+            check("reads text from a picture, in order", found == lines, "\(found)")
+        }
+        if let blank = textImage([], size: NSSize(width: 200, height: 80)) {
+            let found = (try? await ScreenText.recognize(blank)) ?? ["error"]
+            check("blank area finds nothing", found.isEmpty, "\(found)")
+        }
+
+        let granted = Permission.screenRecording.isGranted
+        print("INFO screen recording: \(granted ? "allowed" : "not allowed yet")")
+        if granted, let screen = NSScreen.main {
+            // A window with known text, then a real drag over it with the mouse.
+            let savedClipboard = NSPasteboard.general.string(forType: .string)
+            let savedMouse = CGEvent(source: nil)?.location ?? .zero
+            let size = NSSize(width: 420, height: 100)
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+            window.level = .floating
+            window.isReleasedWhenClosed = false
+            let view = NSImageView(frame: NSRect(origin: .zero, size: size))
+            if let image = textImage(lines, size: size) { view.image = NSImage(cgImage: image, size: size) }
+            window.contentView = view
+            let origin = NSPoint(x: screen.frame.midX - size.width / 2, y: screen.frame.midY - size.height / 2)
+            window.setFrameOrigin(origin)
+            window.orderFrontRegardless()
+            try? await Task.sleep(for: .milliseconds(500))
+
+            let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
+            func cg(_ p: NSPoint) -> CGPoint { CGPoint(x: p.x, y: primaryHeight - p.y) }
+            let from = cg(NSPoint(x: origin.x + 8, y: origin.y + size.height - 8))
+            let to = cg(NSPoint(x: origin.x + size.width - 8, y: origin.y + 8))
+            func post(_ type: CGEventType, _ point: CGPoint) {
+                CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+            }
+
+            ScreenText.run()
+            try? await Task.sleep(for: .milliseconds(400))
+            post(.leftMouseDown, from)
+            for step in 1...10 {
+                let t = CGFloat(step) / 10
+                post(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t))
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+            // Picture of the box being dragged.
+            if let id = screen.displayID {
+                let area = ScreenText.displayRect(NSRect(x: origin.x - 80 - screen.frame.minX, y: origin.y - 70 - screen.frame.minY,
+                                                         width: size.width + 160, height: size.height + 140), screenHeight: screen.frame.height)
+                if let shot = try? await ScreenText.capture(area, display: id, scale: screen.backingScaleFactor) {
+                    try? NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:])?.write(to: folder.appending(path: "drag.png"))
+                }
+                post(.leftMouseUp, to)
+                var copied: String?
+                for _ in 0..<60 {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    let now = NSPasteboard.general.string(forType: .string)
+                    if now != savedClipboard, now != nil { copied = now; break }
+                }
+                check("drag over text copies it", copied == lines.joined(separator: "\n"), copied ?? "nothing copied")
+                try? await Task.sleep(for: .milliseconds(200))
+                if let shot = try? await ScreenText.capture(area, display: id, scale: screen.backingScaleFactor) {
+                    try? NSBitmapImageRep(cgImage: shot).representation(using: .png, properties: [:])?.write(to: folder.appending(path: "toast.png"))
+                }
+                // Esc cancels without copying.
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString("unchanged", forType: .string)
+                ScreenText.run()
+                try? await Task.sleep(for: .milliseconds(400))
+                CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: true)?.post(tap: .cghidEventTap)
+                CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: false)?.post(tap: .cghidEventTap)
+                try? await Task.sleep(for: .milliseconds(400))
+                let overlayGone = !NSApp.windows.contains { $0.level == .screenSaver && $0.isVisible }
+                check("Esc cancels and closes the overlay", overlayGone && NSPasteboard.general.string(forType: .string) == "unchanged")
+            }
+            window.orderOut(nil)
+            CGWarpMouseCursorPosition(savedMouse)
+            NSPasteboard.general.clearContents()
+            if let savedClipboard { NSPasteboard.general.setString(savedClipboard, forType: .string) }
+        }
+        print("DONE"); fflush(stdout)
         NSApp.terminate(nil)
     }
 

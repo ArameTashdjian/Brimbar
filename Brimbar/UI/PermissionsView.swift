@@ -20,6 +20,7 @@ extension Permission {
     var tint: Color {
         switch self {
         case .accessibility: .blue
+        case .screenRecording: .red
         case .finderAutomation: .cyan
         }
     }

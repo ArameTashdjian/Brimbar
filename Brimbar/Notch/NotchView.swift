@@ -172,6 +172,7 @@ private struct HUDView: View {
         case .volume(let v, let muted): muted ? 0 : Double(v)
         case .brightness(let b, let dim): dim > 0 ? 1 - dim / Dimmer.maxAmount : Double(b)
         case .charging(let l, _): Double(l) / 100
+        case .keyboard(let l): Double(l)
         }
     }
 
@@ -185,6 +186,8 @@ private struct HUDView: View {
             return b < 0.5 ? "sun.min.fill" : "sun.max.fill"
         case .charging(_, let plugged):
             return plugged ? "bolt.fill" : "battery.75percent"
+        case .keyboard(let l):
+            return l == 0 ? "light.min" : "light.max"
         }
     }
 

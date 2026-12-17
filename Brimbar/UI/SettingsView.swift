@@ -116,8 +116,10 @@ extension Feature {
         case .notch: .green
         case .clipboardHistory: .blue
         case .plainTextPaste: .indigo
+        case .screenText: .blue
         case .subzeroDimming: .purple
         case .monitorBrightness: .orange
+        case .keyboardLight: .yellow
         case .windowSnapping: .teal
         case .cutPasteFiles: .pink
         case .newFileInFinder: .cyan
@@ -246,11 +248,12 @@ private struct ShortcutSettings: View {
     @Environment(AppState.self) private var state
 
     private let groups: [(title: String, actions: [ShortcutAction])] = [
-        ("Clipboard", [.clipboardHistory, .plainTextPaste]),
+        ("Clipboard", [.clipboardHistory, .plainTextPaste, .screenText]),
         ("Windows", [.snapLeftHalf, .snapRightHalf, .snapTopHalf, .snapBottomHalf,
                      .snapTopLeft, .snapTopRight, .snapBottomLeft, .snapBottomRight,
                      .snapMaximize, .snapCenter]),
         ("Finder", [.newFileInFinder]),
+        ("Keyboard light", [.keyboardLightUp, .keyboardLightDown]),
         ("Brimbar", [.openSettings]),
     ]
 

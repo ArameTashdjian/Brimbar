@@ -11,8 +11,10 @@ Small Mac fixes in one menu bar app. Turn on only what you want.
 - **Notch.** Hover the notch to see what's playing (YouTube, Spotify, Music, anything), today's events, battery, and a shelf to drop files on. Volume and brightness popups live there too.
 - **Clipboard history.** <kbd>⌃⌘V</kbd> to search and paste anything you copied.
 - **Paste as plain text.** <kbd>⌃⌥⌘V</kbd>.
+- **Copy text from screen.** <kbd>⇧⌘2</kbd>, drag a box over anything, and its text is on your clipboard.
 - **Subzero dimming.** Keep pressing F1 at the lowest brightness to go darker.
 - **Monitor brightness.** Sliders and F1/F2 for external screens.
+- **Keyboard light.** Set the level, turn off auto-adjust, and pick when it turns off. Shortcuts optional.
 - **Window snapping.** Drag a window to a screen edge, or use shortcuts.
 - **Cut and paste files** in Finder with <kbd>⌘X</kbd> and <kbd>⌘V</kbd>.
 - **New file in Finder.** <kbd>⌃⌥N</kbd>.
@@ -44,6 +46,7 @@ Brimbar asks only when you turn on a feature that needs it.
 | Permission | For |
 |---|---|
 | Accessibility | Shortcuts, window snapping, cut and paste, scroll direction, brightness and volume keys |
+| Screen Recording | Copy text from screen. Read on your Mac, never saved. |
 | System Audio Recording | App volume and per-app output. Sound is never recorded or saved. |
 | Automation (Finder) | New file in Finder |
 | Calendars | Today's events in the notch |

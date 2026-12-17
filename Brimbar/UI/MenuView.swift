@@ -84,8 +84,17 @@ private struct FeatureDetail: View {
             shortcutHint(.clipboardHistory)
         case .plainTextPaste:
             shortcutHint(.plainTextPaste)
+        case .screenText:
+            if Permission.screenRecording.isGranted {
+                shortcutHint(.screenText)
+            } else {
+                Button("Allow Screen Recording") { Permission.screenRecording.request() }
+                    .controlSize(.small)
+            }
         case .monitorBrightness:
             MonitorSliders(monitors: state.monitors)
+        case .keyboardLight:
+            KeyboardLightControls(light: state.keyboardLight)
         case .appVolume:
             AppAudioList(audio: state.appAudio, showVolume: true, showDevice: state.features.isOn(.appOutput))
         case .appOutput:
@@ -367,4 +376,50 @@ private struct DeviceMenu: View {
     }
 
     private var device: AudioDevice? { selected.flatMap { uid in audio.devices.first { $0.uid == uid } } }
+}
+
+#if DEBUG
+/// For test pictures.
+struct KeyboardLightPreview: View {
+    let light: KeyboardLight
+    var body: some View { KeyboardLightControls(light: light) }
+}
+#endif
+
+/// Keyboard light level, low-light adjusting and the idle timeout.
+private struct KeyboardLightControls: View {
+    let light: KeyboardLight
+
+    var body: some View {
+        if !light.isAvailable {
+            Text("No backlit keyboard")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: "light.min").font(.caption)
+                    Slider(value: Binding(get: { light.level }, set: { light.set($0) }), in: 0...1)
+                        .controlSize(.small)
+                    Image(systemName: "light.max").font(.caption)
+                }
+                .foregroundStyle(.secondary)
+                Toggle("Adjust in low light", isOn: Binding(get: { light.isAuto }, set: { light.setAuto($0) }))
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                Picker("Turn off after", selection: Binding(get: { light.idleTime }, set: { light.setIdleTime($0) })) {
+                    ForEach(KeyboardLight.idleChoices, id: \.seconds) { choice in
+                        Text(choice.name).tag(choice.seconds)
+                    }
+                    // A value set elsewhere that isn't in the list.
+                    if !KeyboardLight.idleChoices.contains(where: { $0.seconds == light.idleTime }) {
+                        Text("\(Int(light.idleTime)) seconds").tag(light.idleTime)
+                    }
+                }
+                .controlSize(.small)
+                .font(.caption)
+                .fixedSize()
+            }
+        }
+    }
 }

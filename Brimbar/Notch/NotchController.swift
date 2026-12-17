@@ -26,6 +26,7 @@ enum NotchHUD: Equatable {
     case volume(Float, muted: Bool)
     case brightness(Float, dim: Double)
     case charging(Int, plugged: Bool)
+    case keyboard(Float)
 }
 
 /// What the notch view draws from.

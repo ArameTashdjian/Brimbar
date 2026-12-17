@@ -15,6 +15,7 @@ final class AppState {
     let dragSnapper = DragSnapper()
 
     let monitors = MonitorBrightness()
+    let keyboardLight = KeyboardLight()
     let appAudio = AppAudio()
     let notchSettings = NotchSettings()
     let nowPlaying = NowPlaying()
@@ -71,6 +72,10 @@ final class AppState {
         case .clipboardHistory: ClipboardPanel.shared.toggle()
         case .plainTextPaste: PlainTextPaste.run()
         case .newFileInFinder: NewFileInFinder.run()
+        case .screenText: ScreenText.run()
+        case .keyboardLightUp, .keyboardLightDown:
+            let level = keyboardLight.step(up: action == .keyboardLightUp)
+            notch.showHUD(.keyboard(Float(level)))
         default: break
         }
     }
@@ -79,6 +84,9 @@ final class AppState {
     private func apply(_ feature: Feature, on: Bool) {
         if on && feature.needsAccessibility && !Permission.accessibility.isGranted {
             SettingsWindow.shared.show(tab: .permissions)
+        }
+        if on && feature == .screenText && !Permission.screenRecording.isGranted {
+            Permission.screenRecording.request()
         }
         if on && feature == .newFileInFinder && !Permission.finderAutomation.isGranted {
             Permission.finderAutomation.request()
@@ -107,6 +115,9 @@ final class AppState {
         case .appVolume, .appOutput:
             appAudio.set(volume: features.isOn(.appVolume), output: features.isOn(.appOutput))
             if on && !appAudio.canTap { appAudio.requestAccess() }
+        case .keyboardLight:
+            on ? keyboardLight.start() : keyboardLight.stop()
+            applyNotch() // Its popup when the shortcuts are used.
         case .monitorBrightness:
             on ? monitors.start() : monitors.stop()
             applyNotch() // F1/F2 on external screens.
@@ -137,7 +148,7 @@ final class AppState {
         let parts = notchSettings
         notch.opensOnHover = on
         // The notch's popup also shows brightness changes for dimming and monitors.
-        on || subzero || features.isOn(.monitorBrightness) ? notch.start() : notch.stop()
+        on || subzero || features.isOn(.monitorBrightness) || features.isOn(.keyboardLight) ? notch.start() : notch.stop()
         on && parts.nowPlaying ? nowPlaying.start() : nowPlaying.stop()
         on && parts.calendar ? calendar.start() : calendar.stop()
         on && parts.battery ? battery.start() : battery.stop()

@@ -4,8 +4,10 @@ enum Feature: String, CaseIterable, Identifiable {
     case notch
     case clipboardHistory
     case plainTextPaste
+    case screenText
     case subzeroDimming
     case monitorBrightness
+    case keyboardLight
     case windowSnapping
     case cutPasteFiles
     case newFileInFinder
@@ -22,8 +24,10 @@ enum Feature: String, CaseIterable, Identifiable {
         case .notch: "Notch"
         case .clipboardHistory: "Clipboard history"
         case .plainTextPaste: "Paste as plain text"
+        case .screenText: "Copy text from screen"
         case .subzeroDimming: "Subzero dimming"
         case .monitorBrightness: "Monitor brightness"
+        case .keyboardLight: "Keyboard light"
         case .windowSnapping: "Window snapping"
         case .cutPasteFiles: "Cut and paste files"
         case .newFileInFinder: "New file in Finder"
@@ -40,8 +44,10 @@ enum Feature: String, CaseIterable, Identifiable {
         case .notch: "rectangle.topthird.inset.filled"
         case .clipboardHistory: "doc.on.clipboard"
         case .plainTextPaste: "textformat"
+        case .screenText: "text.viewfinder"
         case .subzeroDimming: "sun.min"
         case .monitorBrightness: "display"
+        case .keyboardLight: "light.max"
         case .windowSnapping: "rectangle.split.2x1"
         case .cutPasteFiles: "scissors"
         case .newFileInFinder: "doc.badge.plus"
@@ -57,7 +63,7 @@ enum Feature: String, CaseIterable, Identifiable {
     var isBuilt: Bool {
         switch self {
         case .notch, .clipboardHistory, .plainTextPaste, .monitorBrightness, .subzeroDimming, .scrollDirection, .keepAwake,
-             .windowSnapping, .cutPasteFiles, .newFileInFinder, .archiveBrowsing, .appVolume, .appOutput: true
+             .windowSnapping, .cutPasteFiles, .newFileInFinder, .archiveBrowsing, .appVolume, .appOutput, .screenText, .keyboardLight: true
         }
     }
 

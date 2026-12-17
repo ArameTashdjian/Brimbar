@@ -109,10 +109,12 @@ private nonisolated func hotKeyCallback(_: EventHandlerCallRef?, event: EventRef
 enum ShortcutAction: String, CaseIterable, Identifiable {
     case clipboardHistory
     case plainTextPaste
+    case screenText
     case snapLeftHalf, snapRightHalf, snapTopHalf, snapBottomHalf
     case snapTopLeft, snapTopRight, snapBottomLeft, snapBottomRight
     case snapMaximize, snapCenter
     case newFileInFinder
+    case keyboardLightUp, keyboardLightDown
     case openSettings
 
     var id: String { rawValue }
@@ -121,6 +123,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         switch self {
         case .clipboardHistory: "Clipboard history"
         case .plainTextPaste: "Paste as plain text"
+        case .screenText: "Copy text from screen"
         case .snapLeftHalf: "Left half"
         case .snapRightHalf: "Right half"
         case .snapTopHalf: "Top half"
@@ -132,6 +135,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .snapMaximize: "Fill screen"
         case .snapCenter: "Center"
         case .newFileInFinder: "New file in Finder"
+        case .keyboardLightUp: "Brighter"
+        case .keyboardLightDown: "Dimmer"
         case .openSettings: "Open settings"
         }
     }
@@ -141,7 +146,9 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         switch self {
         case .clipboardHistory: .clipboardHistory
         case .plainTextPaste: .plainTextPaste
+        case .screenText: .screenText
         case .newFileInFinder: .newFileInFinder
+        case .keyboardLightUp, .keyboardLightDown: .keyboardLight
         case .openSettings: nil
         default: .windowSnapping
         }
@@ -171,6 +178,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         return switch self {
         case .clipboardHistory: make(kVK_ANSI_V, UInt32(controlKey | cmdKey), "⌃⌘V")
         case .plainTextPaste: make(kVK_ANSI_V, UInt32(controlKey | optionKey | cmdKey), "⌃⌥⌘V")
+        case .screenText: make(kVK_ANSI_2, UInt32(shiftKey | cmdKey), "⇧⌘2")
         case .snapLeftHalf: make(kVK_LeftArrow, ctrlOpt, "⌃⌥←")
         case .snapRightHalf: make(kVK_RightArrow, ctrlOpt, "⌃⌥→")
         case .snapTopHalf: make(kVK_UpArrow, ctrlOpt, "⌃⌥↑")
@@ -182,7 +190,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .snapMaximize: make(kVK_Return, ctrlOpt, "⌃⌥↩")
         case .snapCenter: make(kVK_ANSI_C, ctrlOpt, "⌃⌥C")
         case .newFileInFinder: make(kVK_ANSI_N, ctrlOpt, "⌃⌥N")
-        case .openSettings: nil
+        case .keyboardLightUp, .keyboardLightDown, .openSettings: nil
         }
     }
 }
