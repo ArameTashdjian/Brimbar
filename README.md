@@ -14,7 +14,7 @@ Small Mac fixes in one menu bar app. Turn on only what you want.
 - **Copy text from screen.** <kbd>⇧⌘2</kbd>, drag a box over anything, and its text is on your clipboard.
 - **Subzero dimming.** Keep pressing F1 at the lowest brightness to go darker.
 - **Monitor brightness.** Sliders and F1/F2 for external screens.
-- **Keyboard light.** Set the level, turn off auto-adjust, and pick when it turns off. Shortcuts optional.
+- **Keyboard light.** <kbd>⌃F1</kbd> and <kbd>⌃F2</kbd>, or set the level, auto-adjust and turn-off time in the menu.
 - **Window snapping.** Drag a window to a screen edge, or use shortcuts.
 - **Cut and paste files** in Finder with <kbd>⌘X</kbd> and <kbd>⌘V</kbd>.
 - **New file in Finder.** <kbd>⌃⌥N</kbd>.

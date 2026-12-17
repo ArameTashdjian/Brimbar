@@ -136,7 +136,8 @@ final class MediaKeys {
     }
 
     /// Handles a key press. Returns false to let macOS handle it instead.
-    static func handle(_ key: Key, fine: Bool) -> Bool {
+    /// `keyboard` is Control held: F1/F2 then change the keyboard light.
+    static func handle(_ key: Key, fine: Bool, keyboard: Bool = false) -> Bool {
         let state = AppState.shared
         let notchKeys = state.features.isOn(.notch) && state.notchSettings.mediaKeys
         let step: Float = fine ? 1.0 / 64 : 1.0 / 16
@@ -153,6 +154,13 @@ final class MediaKeys {
             return true
 
         case .brightnessUp, .brightnessDown:
+            // Control + F1/F2: the keyboard light.
+            if keyboard {
+                guard state.features.isOn(.keyboardLight), state.keyboardLight.isAvailable else { return false }
+                let level = state.keyboardLight.step(up: key == .brightnessUp)
+                state.notch.showHUD(.keyboard(Float(level)))
+                return true
+            }
             // Pointer on an external monitor: change that one.
             if state.features.isOn(.monitorBrightness), let screen = state.monitors.screenUnderPointer {
                 let delta = Double(key == .brightnessUp ? step : -step)
@@ -214,6 +222,7 @@ private nonisolated func mediaKeyCallback(
         return pass
     }
     let fine = event.flags.contains([.maskShift, .maskAlternate])
+    let keyboard = event.flags.contains(.maskControl)
 
     #if DEBUG
     if type == .keyDown, [144, 145].contains(event.getIntegerValueField(.keyboardEventKeycode)) {
@@ -229,7 +238,7 @@ private nonisolated func mediaKeyCallback(
         guard code == 144 || code == 145 else { return pass }
         let key: MediaKeys.Key = code == 144 ? .brightnessUp : .brightnessDown
         let handled = DispatchQueue.main.sync {
-            MainActor.assumeIsolated { MediaKeys.handle(key, fine: fine) }
+            MainActor.assumeIsolated { MediaKeys.handle(key, fine: fine, keyboard: keyboard) }
         }
         return handled ? nil : pass
     }
@@ -241,7 +250,7 @@ private nonisolated func mediaKeyCallback(
     guard let key = MediaKeys.Key(rawValue: Int((data & 0xFFFF_0000) >> 16)) else { return pass }
     let isDown = ((data & 0xFF00) >> 8) == 0xA
     let handled = DispatchQueue.main.sync {
-        MainActor.assumeIsolated { MediaKeys.process(key, isDown: isDown, fine: fine) }
+        MainActor.assumeIsolated { MediaKeys.process(key, isDown: isDown, fine: fine, keyboard: keyboard) }
     }
     return handled ? nil : pass
 }
@@ -254,9 +263,9 @@ extension MediaKeys {
     /// Keys whose last press Brimbar took, so their key-up is taken too.
     private static var taken: Set<Key> = []
 
-    static func process(_ key: Key, isDown: Bool, fine: Bool) -> Bool {
+    static func process(_ key: Key, isDown: Bool, fine: Bool, keyboard: Bool = false) -> Bool {
         guard isDown else { return taken.remove(key) != nil }
-        let handled = handle(key, fine: fine)
+        let handled = handle(key, fine: fine, keyboard: keyboard)
         if handled { taken.insert(key) } else { taken.remove(key) }
         return handled
     }

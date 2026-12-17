@@ -94,7 +94,19 @@ private struct FeatureDetail: View {
         case .monitorBrightness:
             MonitorSliders(monitors: state.monitors)
         case .keyboardLight:
-            KeyboardLightControls(light: state.keyboardLight)
+            VStack(alignment: .leading, spacing: 6) {
+                KeyboardLightControls(light: state.keyboardLight)
+                if state.mediaKeysActive {
+                    Text("⌃F1 dims it, ⌃F2 brightens it.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Button("Allow Accessibility to use ⌃F1 and ⌃F2") {
+                        Permission.accessibility.request()
+                    }
+                    .controlSize(.small)
+                }
+            }
         case .appVolume:
             AppAudioList(audio: state.appAudio, showVolume: true, showDevice: state.features.isOn(.appOutput))
         case .appOutput:

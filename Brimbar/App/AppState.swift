@@ -117,7 +117,7 @@ final class AppState {
             if on && !appAudio.canTap { appAudio.requestAccess() }
         case .keyboardLight:
             on ? keyboardLight.start() : keyboardLight.stop()
-            applyNotch() // Its popup when the shortcuts are used.
+            applyNotch() // Control + F1/F2 and the popup.
         case .monitorBrightness:
             on ? monitors.start() : monitors.stop()
             applyNotch() // F1/F2 on external screens.
@@ -137,7 +137,7 @@ final class AppState {
 
     private var wantsMediaKeys: Bool {
         (features.isOn(.notch) && notchSettings.mediaKeys) || features.isOn(.subzeroDimming)
-            || features.isOn(.monitorBrightness)
+            || features.isOn(.monitorBrightness) || features.isOn(.keyboardLight)
     }
 
     /// Starts each part of the notch that's switched on and stops the rest.

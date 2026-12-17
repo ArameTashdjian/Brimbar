@@ -69,7 +69,8 @@ enum Feature: String, CaseIterable, Identifiable {
 
     var needsAccessibility: Bool {
         switch self {
-        case .plainTextPaste, .scrollDirection, .windowSnapping, .cutPasteFiles, .newFileInFinder, .subzeroDimming: true
+        case .plainTextPaste, .scrollDirection, .windowSnapping, .cutPasteFiles, .newFileInFinder, .subzeroDimming,
+             .keyboardLight: true
         default: false
         }
     }

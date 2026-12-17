@@ -11,7 +11,7 @@ enum DebugSnapshot {
     static var isRequested: Bool {
         let args = ProcessInfo.processInfo.arguments
         return args.contains("--snapshot") || args.contains("--selftest") || args.contains("--archivetest")
-            || args.contains("--notchtest") || args.contains("--axcheck") || args.contains("--keytest") || args.contains("--nowplaying") || args.contains("--monitortest") || args.contains("--audiotest") || args.contains("--screentexttest") || args.contains("--keyboardtest")
+            || args.contains("--notchtest") || args.contains("--axcheck") || args.contains("--keytest") || args.contains("--nowplaying") || args.contains("--monitortest") || args.contains("--audiotest") || args.contains("--screentexttest") || args.contains("--keyboardtest") || args.contains("--keyboardkeys")
     }
 
     static func runIfRequested() {
@@ -28,6 +28,9 @@ enum DebugSnapshot {
             Task { await keyTest(URL(fileURLWithPath: args[i + 1])) }
         } else if let i = args.firstIndex(of: "--nowplaying"), i + 1 < args.count {
             Task { await nowPlayingTest(URL(fileURLWithPath: args[i + 1])) }
+        } else if let i = args.firstIndex(of: "--keyboardkeys"), i + 1 < args.count {
+            // Launch with `open --args`: posting keys needs Brimbar's own Accessibility.
+            Task { await keyboardKeysTest(URL(fileURLWithPath: args[i + 1])) }
         } else if let i = args.firstIndex(of: "--keyboardtest"), i + 1 < args.count {
             Task { await keyboardTest(URL(fileURLWithPath: args[i + 1])) }
         } else if let i = args.firstIndex(of: "--screentexttest"), i + 1 < args.count {
@@ -240,6 +243,66 @@ enum DebugSnapshot {
         check("settings restored", light.isAuto == saved.1 && light.idleTime == saved.2 && (saved.1 || near(light.level, saved.0)),
               String(format: "level %.3f, auto %@, off after %.0f s", light.level, light.isAuto ? "on" : "off", light.idleTime))
         print("DONE"); fflush(stdout)
+        NSApp.terminate(nil)
+    }
+
+    /// Real Control + F1/F2 presses through the key tap.
+    private static func keyboardKeysTest(_ out: URL) async {
+        var lines: [String] = []
+        func log(_ name: String, _ ok: Bool, _ detail: String = "") {
+            lines.append("\(ok ? "PASS" : "FAIL") \(name)\(detail.isEmpty ? "" : " — \(detail)")")
+        }
+        func f(_ v: Double) -> String { String(format: "%.3f", v) }
+        let state = AppState.shared
+        let light = state.keyboardLight
+        light.refresh()
+        let saved = (light.level, light.isAuto)
+        let savedScreen = SystemBrightness.brightness ?? 0.5
+        let onChange = state.features.onChange
+        let wasOn = state.features.isOn(.keyboardLight)
+        state.features.onChange = { _, _ in }
+        state.features.set(.keyboardLight, on: true)
+
+        let keys = MediaKeys()
+        log("key tap started", keys.start())
+        light.setAuto(false)
+        light.set(0.5)
+        try? await Task.sleep(for: .milliseconds(400))
+
+        func press(_ code: CGKeyCode, control: Bool) async {
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+                // Set the modifiers explicitly; a new event can carry over the last ones.
+                event?.flags = control ? .maskControl : []
+                event?.post(tap: .cghidEventTap)
+            }
+            try? await Task.sleep(for: .milliseconds(400))
+            light.refresh()
+        }
+        await press(145, control: true)
+        log("⌃F1 dims the keyboard light", abs(light.level - 0.4375) < 0.02, f(light.level))
+        log("⌃F1 leaves the screen alone", abs(Double((SystemBrightness.brightness ?? -1) - savedScreen)) < 0.01,
+            "screen \(f(Double(SystemBrightness.brightness ?? -1)))")
+        await press(144, control: true); await press(144, control: true)
+        log("⌃F2 brightens it", abs(light.level - 0.5625) < 0.02, f(light.level))
+        let screenBefore = SystemBrightness.brightness ?? -1
+        await press(145, control: false)
+        try? await Task.sleep(for: .milliseconds(300))
+        log("plain F1 leaves the keyboard light alone", abs(light.level - 0.5625) < 0.02, f(light.level))
+        log("plain F1 still dims the screen", (SystemBrightness.brightness ?? -1) < screenBefore - 0.01,
+            "\(f(Double(screenBefore))) → \(f(Double(SystemBrightness.brightness ?? -1)))")
+
+        keys.stop()
+        SystemBrightness.setBrightness(savedScreen)
+        light.set(saved.0)
+        light.setAuto(saved.1)
+        state.features.set(.keyboardLight, on: wasOn)
+        state.features.onChange = onChange
+        try? await Task.sleep(for: .milliseconds(500))
+        light.refresh()
+        log("everything put back", light.isAuto == saved.1 && abs(Double((SystemBrightness.brightness ?? -1) - savedScreen)) < 0.02,
+            "keyboard auto \(light.isAuto ? "on" : "off"), screen \(f(Double(SystemBrightness.brightness ?? -1)))")
+        try? lines.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
         NSApp.terminate(nil)
     }
 

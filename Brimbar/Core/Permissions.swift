@@ -27,7 +27,7 @@ enum Permission: CaseIterable, Identifiable {
     /// Short note on which features need it.
     var usedBy: String {
         switch self {
-        case .accessibility: "Window snapping, cut and paste, plain text paste, mouse scroll direction, brightness and volume keys"
+        case .accessibility: "Window snapping, cut and paste, plain text paste, mouse scroll direction, brightness, keyboard light and volume keys"
         case .screenRecording: "Copy text from screen"
         case .finderAutomation: "New file in Finder"
         }
