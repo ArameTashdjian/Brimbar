@@ -1,6 +1,7 @@
 import SwiftUI
 
 enum Feature: String, CaseIterable, Identifiable {
+    case launcher
     case notch
     case clipboardHistory
     case plainTextPaste
@@ -21,6 +22,7 @@ enum Feature: String, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
+        case .launcher: "Launcher"
         case .notch: "Notch"
         case .clipboardHistory: "Clipboard history"
         case .plainTextPaste: "Paste as plain text"
@@ -41,6 +43,7 @@ enum Feature: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .launcher: "magnifyingglass"
         case .notch: "rectangle.topthird.inset.filled"
         case .clipboardHistory: "doc.on.clipboard"
         case .plainTextPaste: "textformat"
@@ -63,7 +66,7 @@ enum Feature: String, CaseIterable, Identifiable {
     var isBuilt: Bool {
         switch self {
         case .notch, .clipboardHistory, .plainTextPaste, .monitorBrightness, .subzeroDimming, .scrollDirection, .keepAwake,
-             .windowSnapping, .cutPasteFiles, .newFileInFinder, .archiveBrowsing, .appVolume, .appOutput, .screenText, .keyboardLight: true
+             .windowSnapping, .cutPasteFiles, .newFileInFinder, .archiveBrowsing, .appVolume, .appOutput, .screenText, .keyboardLight, .launcher: true
         }
     }
 

@@ -107,6 +107,7 @@ private nonisolated func hotKeyCallback(_: EventHandlerCallRef?, event: EventRef
 }
 
 enum ShortcutAction: String, CaseIterable, Identifiable {
+    case launcher
     case clipboardHistory
     case plainTextPaste
     case screenText
@@ -121,6 +122,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
+        case .launcher: "Open launcher"
         case .clipboardHistory: "Clipboard history"
         case .plainTextPaste: "Paste as plain text"
         case .screenText: "Copy text from screen"
@@ -144,6 +146,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     /// The feature that must be on for this shortcut to be active.
     var feature: Feature? {
         switch self {
+        case .launcher: .launcher
         case .clipboardHistory: .clipboardHistory
         case .plainTextPaste: .plainTextPaste
         case .screenText: .screenText
@@ -176,6 +179,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
             Shortcut(keyCode: UInt32(key), modifiers: mods, display: text)
         }
         return switch self {
+        // Spotlight's key. The menu offers to turn Spotlight's off, which macOS needs first.
+        case .launcher: make(kVK_Space, UInt32(cmdKey), "⌘Space")
         case .clipboardHistory: make(kVK_ANSI_V, UInt32(controlKey | cmdKey), "⌃⌘V")
         case .plainTextPaste: make(kVK_ANSI_V, UInt32(controlKey | optionKey | cmdKey), "⌃⌥⌘V")
         case .screenText: make(kVK_ANSI_2, UInt32(shiftKey | cmdKey), "⇧⌘2")
@@ -234,4 +239,8 @@ final class ShortcutStore {
     }
 
     private func key(_ action: ShortcutAction) -> String { "shortcut.\(action.rawValue)" }
+
+    #if DEBUG
+    func isRegistered(_ action: ShortcutAction) -> Bool { ids[action] != nil }
+    #endif
 }

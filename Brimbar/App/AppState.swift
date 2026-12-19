@@ -16,6 +16,7 @@ final class AppState {
 
     let monitors = MonitorBrightness()
     let keyboardLight = KeyboardLight()
+    let launcher = Launcher()
     let appAudio = AppAudio()
     let notchSettings = NotchSettings()
     let nowPlaying = NowPlaying()
@@ -36,7 +37,7 @@ final class AppState {
     private init() {}
 
     func start() {
-        shortcuts.onAction = { [weak self] action in self?.handle(action) }
+        shortcuts.onAction = { [weak self] action in self?.perform(action) }
         shortcuts.isActive = { [weak self] action in
             guard let feature = action.feature else { return true }
             return self?.features.isOn(feature) ?? false
@@ -62,7 +63,8 @@ final class AppState {
         }
     }
 
-    private func handle(_ action: ShortcutAction) {
+    /// Runs a shortcut's action. The launcher calls this too.
+    func perform(_ action: ShortcutAction) {
         if let position = action.snapPosition {
             WindowMover.snapFocused(to: position)
             return
@@ -73,6 +75,7 @@ final class AppState {
         case .plainTextPaste: PlainTextPaste.run()
         case .newFileInFinder: NewFileInFinder.run()
         case .screenText: ScreenText.run()
+        case .launcher: LauncherPanel.shared.toggle()
         case .keyboardLightUp, .keyboardLightDown:
             let level = keyboardLight.step(up: action == .keyboardLightUp)
             notch.showHUD(.keyboard(Float(level)))
@@ -115,6 +118,8 @@ final class AppState {
         case .appVolume, .appOutput:
             appAudio.set(volume: features.isOn(.appVolume), output: features.isOn(.appOutput))
             if on && !appAudio.canTap { appAudio.requestAccess() }
+        case .launcher:
+            if on { Task { await launcher.refreshApps() } } else { LauncherPanel.shared.close() }
         case .keyboardLight:
             on ? keyboardLight.start() : keyboardLight.stop()
             applyNotch() // Control + F1/F2 and the popup.

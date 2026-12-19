@@ -113,6 +113,7 @@ struct IconTile: View {
 extension Feature {
     var tint: Color {
         switch self {
+        case .launcher: .red
         case .notch: .green
         case .clipboardHistory: .blue
         case .plainTextPaste: .indigo
@@ -248,6 +249,7 @@ private struct ShortcutSettings: View {
     @Environment(AppState.self) private var state
 
     private let groups: [(title: String, actions: [ShortcutAction])] = [
+        ("Launcher", [.launcher]),
         ("Clipboard", [.clipboardHistory, .plainTextPaste, .screenText]),
         ("Windows", [.snapLeftHalf, .snapRightHalf, .snapTopHalf, .snapBottomHalf,
                      .snapTopLeft, .snapTopRight, .snapBottomLeft, .snapBottomRight,

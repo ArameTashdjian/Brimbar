@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import CoreAudio
+import ScreenCaptureKit
 import SwiftUI
 
 /// Debug only.
@@ -11,7 +12,7 @@ enum DebugSnapshot {
     static var isRequested: Bool {
         let args = ProcessInfo.processInfo.arguments
         return args.contains("--snapshot") || args.contains("--selftest") || args.contains("--archivetest")
-            || args.contains("--notchtest") || args.contains("--axcheck") || args.contains("--keytest") || args.contains("--nowplaying") || args.contains("--monitortest") || args.contains("--audiotest") || args.contains("--screentexttest") || args.contains("--keyboardtest") || args.contains("--keyboardkeys")
+            || args.contains("--notchtest") || args.contains("--axcheck") || args.contains("--keytest") || args.contains("--nowplaying") || args.contains("--monitortest") || args.contains("--audiotest") || args.contains("--screentexttest") || args.contains("--keyboardtest") || args.contains("--keyboardkeys") || args.contains("--launchertest")
     }
 
     static func runIfRequested() {
@@ -28,6 +29,9 @@ enum DebugSnapshot {
             Task { await keyTest(URL(fileURLWithPath: args[i + 1])) }
         } else if let i = args.firstIndex(of: "--nowplaying"), i + 1 < args.count {
             Task { await nowPlayingTest(URL(fileURLWithPath: args[i + 1])) }
+        } else if let i = args.firstIndex(of: "--launchertest"), i + 1 < args.count {
+            // Launch with `open --args`: the key presses and pictures need Brimbar's own permissions.
+            Task { await launcherTest(URL(fileURLWithPath: args[i + 1])) }
         } else if let i = args.firstIndex(of: "--keyboardkeys"), i + 1 < args.count {
             // Launch with `open --args`: posting keys needs Brimbar's own Accessibility.
             Task { await keyboardKeysTest(URL(fileURLWithPath: args[i + 1])) }
@@ -243,6 +247,143 @@ enum DebugSnapshot {
         check("settings restored", light.isAuto == saved.1 && light.idleTime == saved.2 && (saved.1 || near(light.level, saved.0)),
               String(format: "level %.3f, auto %@, off after %.0f s", light.level, light.isAuto ? "on" : "off", light.idleTime))
         print("DONE"); fflush(stdout)
+        NSApp.terminate(nil)
+    }
+
+    /// Search, calculator, ranking, the ⌘Space key, and pictures of the panel.
+    private static func launcherTest(_ folder: URL) async {
+        var lines: [String] = []
+        func log(_ name: String, _ ok: Bool, _ detail: String = "") {
+            lines.append("\(ok ? "PASS" : "FAIL") \(name)\(detail.isEmpty ? "" : " — \(detail)")")
+        }
+        let state = AppState.shared
+        let launcher = state.launcher
+        let features = state.features
+        let usageKey = "launcher.usage"
+        let savedUsage = UserDefaults.standard.data(forKey: usageKey)
+        let wasOn = features.isOn(.launcher)
+        let pasteboard = NSPasteboard.general
+        let savedClipboard = pasteboard.string(forType: .string)
+        launcher.resetUsage()
+
+        // Matching
+        let s = Launcher.score
+        log("start of name beats middle", s("saf", "Safari") > s("fari", "Safari"))
+        log("initials match", s("vsc", "Visual Studio Code") > 0)
+        log("letters in order match", s("sfri", "Safari") > 0)
+        log("no match is zero", s("xyz", "Safari") == 0 && s("z", "Safari") == 0)
+        log("scattered letters mid-word don't match", s("saf", "Turn Display Off") == 0)
+        log("exact name scores highest", s("notes", "Notes") > s("notes", "Notes Helper"))
+
+        // Calculator
+        let cases: [(String, Double?)] = [("2+2*3", 8), ("(1+2)^2", 9), ("10/4", 2.5), ("5 x 3", 15), ("2^3^2", 512),
+                                          ("-3+10", 7), ("10%3", 1), ("42", nil), ("-5", nil), ("safari", nil),
+                                          ("2+", nil), ("1/0", nil), ("(2+3", nil)]
+        let wrong = cases.filter { Calculator.evaluate($0.0) != $0.1 }
+        log("calculator answers \(cases.count) cases", wrong.isEmpty,
+            wrong.map { "\($0.0) gave \(String(describing: Calculator.evaluate($0.0)))" }.joined(separator: ", "))
+        log("answers formatted plainly", Calculator.format(2.5) == "2.5" && Calculator.format(1_000_000) == "1000000",
+            Calculator.format(1_000_000))
+
+        // Apps
+        let start = Date.now
+        await launcher.refreshApps(force: true)
+        let ms = Int(Date.now.timeIntervalSince(start) * 1000)
+        let names = Set(launcher.apps.map(\.title))
+        log("finds apps", launcher.apps.count > 20 && ["Safari", "Finder", "System Settings", "Terminal"].allSatisfy(names.contains),
+            "\(launcher.apps.count) apps in \(ms) ms")
+        log("no duplicate apps", Set(launcher.apps.map(\.id)).count == launcher.apps.count)
+
+        // Results
+        func top(_ q: String) -> [String] { launcher.results(for: q, features: features).map(\.title) }
+        log("“saf” puts Safari first", top("saf").first == "Safari", top("saf").prefix(3).joined(separator: ", "))
+        log("“lock” finds Lock screen", top("lock").contains("Lock screen"), top("lock").prefix(3).joined(separator: ", "))
+        log("two letters don't match scattered letters", !top("cl").contains("Calculator") && !top("cl").contains("Mission Control"),
+            top("cl").prefix(5).joined(separator: ", "))
+        log("“12*7+3” shows 87 first", top("12*7+3").first == "87", top("12*7+3").first ?? "")
+        log("web search is last", top("saf").last == "Search Google for “saf”")
+        func sectionTitles(_ q: String) -> [String] { launcher.page(for: q, features: features).sections.map(\.title) }
+        log("empty search shows commands before any use", sectionTitles("") == ["Commands"], sectionTitles("").joined(separator: ", "))
+
+        // Learns: whichever of two "te" matches you pick climbs.
+        let te = launcher.results(for: "te", features: features).filter { $0.kind == .app }
+        if te.count >= 2 {
+            let second = te[1]
+            for _ in 0..<3 { launcher.record(second.id) }
+            let after = launcher.results(for: "te", features: features).filter { $0.kind == .app }
+            log("picking an app moves it up", after.first?.id == second.id,
+                "\(te[0].title), \(second.title) → \(after.prefix(2).map(\.title).joined(separator: ", "))")
+            log("empty search shows what you use first", sectionTitles("").first == "Suggestions" && top("").first == second.title,
+                top("").prefix(3).joined(separator: ", "))
+        } else {
+            log("picking an app moves it up", false, "only \(te.count) apps match “te”")
+        }
+
+        // Copy answer
+        if let calc = launcher.results(for: "6*7", features: features).first {
+            launcher.run(calc)
+            log("Return on an answer copies it", pasteboard.string(forType: .string) == "42", pasteboard.string(forType: .string) ?? "")
+        }
+
+        // ⌘Space opens it, Escape closes it.
+        features.set(.launcher, on: true)
+        try? await Task.sleep(for: .milliseconds(300))
+        func press(_ code: CGKeyCode, _ flags: CGEventFlags = []) async {
+            for down in [true, false] {
+                let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+                event?.flags = flags
+                event?.post(tap: .cghidEventTap)
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        state.perform(.launcher)
+        try? await Task.sleep(for: .milliseconds(500))
+        log("the shortcut's action opens the panel", LauncherPanel.shared.isVisible)
+        LauncherPanel.shared.close()
+        // Test runs skip start-up, so claim the key the way start-up does.
+        state.shortcuts.onAction = { state.perform($0) }
+        state.shortcuts.isActive = { $0 == .launcher }
+        state.shortcuts.registerAll()
+        log("⌘Space is registered", state.shortcuts.isRegistered(.launcher))
+        log("Spotlight's ⌘Space is off on this Mac", !SpotlightShortcut.isOn)
+        log("⌘Space isn't flagged as clashing", !SpotlightShortcut.clashes(with: state.shortcuts.shortcuts[.launcher]))
+        await press(49, .maskCommand)
+        log("⌘Space opens the launcher", LauncherPanel.shared.isVisible)
+        lines.append("  key window is the launcher: \(NSApp.keyWindow?.windowNumber == LauncherPanel.shared.windowNumber), first responder: \(String(describing: NSApp.keyWindow?.firstResponder.map { type(of: $0) }))")
+        await press(53)
+        log("Escape closes it", !LauncherPanel.shared.isVisible)
+
+        // Pictures of the real panel.
+        for (name, query) in [("launcher-empty", ""), ("launcher-search", "cl"), ("launcher-actions", "cl"), ("launcher-calc", "12*7+3")] {
+            LauncherPanel.shared.show(query: query)
+            try? await Task.sleep(for: .milliseconds(700))
+            if name == "launcher-actions" {
+                await press(40, .maskCommand) // ⌘K
+            }
+            // The screen around the panel, so the blur of what's behind it shows.
+            if let id = LauncherPanel.shared.windowNumber, let window = NSApp.window(withWindowNumber: id),
+               let screen = window.screen,
+               let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID {
+                let frame = window.frame.insetBy(dx: -40, dy: -40)
+                let local = frame.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
+                let rect = ScreenText.displayRect(local, screenHeight: screen.frame.height)
+                if let image = try? await ScreenText.capture(rect, display: displayID, scale: screen.backingScaleFactor) {
+                    try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+                        .write(to: folder.appending(path: "\(name).png"))
+                }
+            }
+            LauncherPanel.shared.close()
+        }
+
+        // Put things back.
+        state.shortcuts.isActive = { _ in false }
+        state.shortcuts.registerAll()
+        features.set(.launcher, on: wasOn)
+        launcher.resetUsage()
+        if let savedUsage { UserDefaults.standard.set(savedUsage, forKey: usageKey) } else { UserDefaults.standard.removeObject(forKey: usageKey) }
+        pasteboard.clearContents()
+        if let savedClipboard { pasteboard.setString(savedClipboard, forType: .string) }
+        try? lines.joined(separator: "\n").write(to: folder.appending(path: "launcher.txt"), atomically: true, encoding: .utf8)
         NSApp.terminate(nil)
     }
 

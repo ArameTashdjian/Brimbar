@@ -84,6 +84,16 @@ private struct FeatureDetail: View {
             shortcutHint(.clipboardHistory)
         case .plainTextPaste:
             shortcutHint(.plainTextPaste)
+        case .launcher:
+            if SpotlightShortcut.clashes(with: state.shortcuts.shortcuts[.launcher]) {
+                Button("Use ⌘Space instead of Spotlight") {
+                    SpotlightShortcut.turnOff()
+                    state.shortcuts.registerAll()
+                }
+                .controlSize(.small)
+            } else {
+                shortcutHint(.launcher)
+            }
         case .screenText:
             if Permission.screenRecording.isGranted {
                 shortcutHint(.screenText)

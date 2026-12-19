@@ -8,6 +8,7 @@ Small Mac fixes in one menu bar app. Turn on only what you want.
 
 ## What it does
 
+- **Launcher.** <kbd>⌘Space</kbd> to open apps, run Brimbar and system actions, do quick math, or search the web. It learns what you pick, and <kbd>⌘K</kbd> shows more actions. The menu offers to take ⌘Space from Spotlight.
 - **Notch.** Hover the notch to see what's playing (YouTube, Spotify, Music, anything), today's events, battery, and a shelf to drop files on. Volume and brightness popups live there too.
 - **Clipboard history.** <kbd>⌃⌘V</kbd> to search and paste anything you copied.
 - **Paste as plain text.** <kbd>⌃⌥⌘V</kbd>.
