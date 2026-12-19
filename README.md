@@ -29,7 +29,7 @@ Small Mac fixes in one menu bar app. Turn on only what you want.
 
 ## Install
 
-1. Download `Brimbar.zip` from [Releases](https://github.com/ArameTashdjian/Brimbar/releases) and move Brimbar to Applications.
+1. Download the zip (for example `Brimbar-0.3.0.zip`) from the [latest release](https://github.com/ArameTashdjian/Brimbar/releases/latest), unzip it, and move Brimbar to Applications.
 2. Brimbar isn't notarized by Apple, so macOS blocks it the first time. Open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
 
 Or run this once instead of step 2:
