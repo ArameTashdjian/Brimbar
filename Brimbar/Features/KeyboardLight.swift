@@ -47,17 +47,22 @@ final class KeyboardLight {
     }
 
     /// One key step, snapped to sixteenths like the screen brightness keys.
+    /// From off, the first step up goes to a quarter: a sixteenth is too faint to notice.
     @discardableResult
     func step(up: Bool) -> Double {
         refresh()
-        let steps = (level * 16).rounded() + (up ? 1 : -1)
-        set(steps / 16)
+        let steps = (level * 16).rounded()
+        set(up && steps < 1 ? 0.25 : (steps + (up ? 1 : -1)) / 16)
         return level
     }
 
     func setAuto(_ on: Bool) {
+        refresh()
+        let wasAuto = isAuto
         isAuto = on
         KeyboardLightClient.shared?.setAuto(on)
+        // In a bright room macOS holds the light near 0. Without this it would stay off for good.
+        if wasAuto, !on, level < 1.0 / 16 { set(0.5) }
     }
 
     func setIdleTime(_ seconds: Double) {

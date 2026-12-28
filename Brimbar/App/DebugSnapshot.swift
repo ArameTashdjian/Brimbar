@@ -221,6 +221,29 @@ enum DebugSnapshot {
         light.refresh()
         check("auto setting off", !light.isAuto)
 
+        light.step(up: true)
+        try? await Task.sleep(for: .milliseconds(300))
+        light.refresh()
+        check("first step up from off is easy to see", near(light.level, 0.25), String(format: "%.3f", light.level))
+        // Auto on with the light at 0, as macOS leaves it in a bright room.
+        light.setAuto(true)
+        light.set(0)
+        light.setAuto(false)
+        try? await Task.sleep(for: .milliseconds(300))
+        light.refresh()
+        check("turning auto off doesn't leave the light off", near(light.level, 0.5) && !light.isAuto, String(format: "%.3f", light.level))
+        light.setAuto(true)
+        light.set(0.3)
+        light.setAuto(false)
+        try? await Task.sleep(for: .milliseconds(300))
+        light.refresh()
+        check("turning auto off keeps a level you can see", near(light.level, 0.3), String(format: "%.3f", light.level))
+        light.set(0)
+        light.setAuto(false)
+        try? await Task.sleep(for: .milliseconds(300))
+        light.refresh()
+        check("choosing off yourself stays off", light.level < 0.01, String(format: "%.3f", light.level))
+
         light.setIdleTime(10)
         try? await Task.sleep(for: .milliseconds(200))
         light.refresh()
@@ -240,8 +263,8 @@ enum DebugSnapshot {
 
         // Put everything back.
         light.setIdleTime(saved.2)
-        light.set(saved.0)
         light.setAuto(saved.1)
+        light.set(saved.0)
         try? await Task.sleep(for: .milliseconds(400))
         light.refresh()
         check("settings restored", light.isAuto == saved.1 && light.idleTime == saved.2 && (saved.1 || near(light.level, saved.0)),
@@ -435,8 +458,8 @@ enum DebugSnapshot {
 
         keys.stop()
         SystemBrightness.setBrightness(savedScreen)
-        light.set(saved.0)
         light.setAuto(saved.1)
+        light.set(saved.0)
         state.features.set(.keyboardLight, on: wasOn)
         state.features.onChange = onChange
         try? await Task.sleep(for: .milliseconds(500))
